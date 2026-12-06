@@ -1,0 +1,62 @@
+{
+  "protocol_version": "v1",
+  "download_distance_max_pc": 250.0,
+  "distance_max_pc": 200.0,
+  "distance_ablations_pc": [250.0, 150.0],
+  "parallax_snr_min": 20.0,
+  "parallax_snr_extended": 10.0,
+  "g_mag_max": 17.0,
+  "abs_b_min_deg": 15.0,
+  "ruwe_max": 1.2,
+  "ruwe_loose": 1.4,
+  "aen_max_mas": 1.0,
+  "vis_periods_min": 8,
+  "ipd_multi_peak_max": 2,
+  "delta_mg_ms_max": 0.8,
+  "bp_rp_excess_filter": true,
+  "r_sky_kau_range": [0.5, 30.0],
+  "control_bin_kau": [0.5, 2.0],
+  "test_bin_kau": [2.0, 30.0],
+  "v_tilde_max_fit": 5.0,
+  "v_tilde_max_trunc": 1.5,
+  "sigma_v_max_kms": 0.10,
+  "sigma_v_over_vc_max": 0.06,
+  "dual_rv_sigma_max_kms": 0.15,
+  "semi_major_axis_slope": -1.6,
+  "galactic_efe": {
+    "g_e_over_a0": 1.785,
+    "a0_m_s2": 1.2e-10,
+    "sensitivity_factors": [0.9, 1.1]
+  },
+  "models": {
+    "newton": {
+      "label": "Newtonian GR",
+      "a_m_s2": null,
+      "v_boost_delta": 0.0
+    },
+    "mond_simple": {
+      "label": "Simple-function QUMOND/AQUAL",
+      "a_m_s2": 1.2e-10,
+      "v_boost_delta": 0.1928
+    },
+    "mond_mls": {
+      "label": "MLS QUMOND/AQUAL",
+      "a_m_s2": 1.2e-10,
+      "v_boost_delta": 0.145
+    },
+    "qumond_fast": {
+      "label": "Fast-return Pythagorean QUMOND",
+      "a_m_s2": 8.4521e-11,
+      "v_boost_delta": 0.0133
+    }
+  },
+  "k_onset_mass_bins_msun": [
+    [0.5, 1.1],
+    [1.5, 2.8]
+  ],
+  "r_sky_fit_edges_kau": [0.5, 1.0, 2.0, 3.5, 6.0, 10.0, 18.0, 30.0],
+  "v_tilde_n_bins": 100,
+  "t_obs_months_dr3": 34.0,
+  "t_obs_months_dr4": 66.0,
+  "seed": 20261202
+}

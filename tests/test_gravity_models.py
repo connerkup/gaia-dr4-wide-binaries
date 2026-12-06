@@ -1,0 +1,94 @@
+"""Tests for QUMOND interpolating laws, multipole field, and orbit integration."""
+from __future__ import annotations
+
+import numpy as np
+
+from wb_gravity.gravity_models import (
+    QumondAxisymmetricField,
+    analytic_asymptotes,
+    integrate_qumond_orbits,
+    nu_newton,
+    nu_qumond_fast,
+    nu_simple,
+    sample_newtonian_orbits,
+    solve_newtonian_external_field,
+)
+
+
+def test_banik_eq14_and_eq37_asymptotes() -> None:
+    a0 = 1.2e-10
+    g_e = 1.785 * a0
+    g_ne_s = solve_newtonian_external_field(nu_simple, a0, g_e)
+    asy_s = analytic_asymptotes(nu_simple, a0, g_ne_s)
+    assert abs(g_ne_s / a0 - 1.1441) < 5e-4
+    assert abs(asy_s["eta_inf_qumond"] - 1.4228) < 1e-3
+
+    a_star = 8.4521e-11
+    g_ne_f = solve_newtonian_external_field(nu_qumond_fast, a_star, g_e)
+    asy_f = analytic_asymptotes(nu_qumond_fast, a_star, g_ne_f)
+    assert abs(asy_f["eta_inf_qumond"] - 1.0268) < 1e-3
+
+
+def test_multipole_field_matches_asymptote_at_large_r() -> None:
+    a0 = 1.2e-10
+    g_e = 1.785 * a0
+    g_ne = solve_newtonian_external_field(nu_simple, a0, g_e)
+    field = QumondAxisymmetricField(nu_simple, a0, g_ne)
+
+    mu = np.linspace(-1.0, 1.0, 2001)
+    r = 30.0
+    pos = np.column_stack([r * np.sqrt(1.0 - mu**2), np.zeros_like(mu), r * mu])
+    acc = field.accel_cartesian(pos)
+    r_hat = pos / r
+    eta_num = float((-np.sum(acc * r_hat, axis=-1) * (r**2)).mean())
+    assert abs(eta_num - field.eta_inf_qumond) < 3e-3
+
+
+def test_newtonian_orbit_sampling_and_qumond_energy_conservation() -> None:
+    rng = np.random.default_rng(42)
+    r_edges = np.array([0.5, 2.0, 10.0, 30.0])
+    vt_edges = np.linspace(0.0, 5.0, 51)
+    n_pdf = sample_newtonian_orbits(15000, 1.0, r_edges, vt_edges, rng)
+    assert n_pdf.shape == (3, 50)
+    assert np.allclose(n_pdf.sum(axis=1), 1.0, atol=1e-6)
+
+    # Newtonian field control check inside QUMOND integrator
+    a0 = 1.2e-10
+    field_n = QumondAxisymmetricField(nu_newton, a0, 1.785 * a0)
+    q_pdf, diag = integrate_qumond_orbits(
+        field_n, a0, 500, 1.0, r_edges, vt_edges, rng, n_steps=600, n_snapshots=4
+    )
+    assert diag["n_nonfinite"] == 0
+    assert diag["median_rel_energy_drift"] < 2e-4
+    assert q_pdf.shape == (3, 50)
+
+
+def test_qumond_simple_potential_gradient_and_pericenter_conservation() -> None:
+    a0 = 1.2e-10
+    g_e = 1.785 * a0
+    g_ne = solve_newtonian_external_field(nu_simple, a0, g_e)
+    field = QumondAxisymmetricField(nu_simple, a0, g_ne)
+
+    pos = np.array([[1.0, 0.0, 0.5]])
+    acc = field.accel_cartesian(pos)[0]
+    eps = 1e-5
+    grad_phi = np.zeros(3)
+    for k in range(3):
+        dp = np.zeros(3)
+        dp[k] = eps
+        p1, p2 = pos + dp, pos - dp
+        r1, r2 = float(np.linalg.norm(p1)), float(np.linalg.norm(p2))
+        ph1 = float(field.potential(np.array([r1]), np.array([p1[0, 2] / r1]))[0])
+        ph2 = float(field.potential(np.array([r2]), np.array([p2[0, 2] / r2]))[0])
+        grad_phi[k] = (ph1 - ph2) / (2.0 * eps)
+    assert np.allclose(acc, -grad_phi, atol=1e-2)
+
+    rng = np.random.default_rng(123)
+    r_edges = np.array([0.5, 2.0, 10.0, 30.0])
+    vt_edges = np.linspace(0.0, 5.0, 51)
+    vt_c = 0.5 * (vt_edges[:-1] + vt_edges[1:])
+    q_pdf, diag = integrate_qumond_orbits(field, a0, 1000, 1.0, r_edges, vt_edges, rng)
+    assert diag["n_nonfinite"] == 0
+    assert diag["median_rel_energy_drift"] < 1e-3
+    assert diag["p95_rel_energy_drift"] < 2e-2
+    assert float(q_pdf[:, vt_c > 2.0].sum()) == 0.0

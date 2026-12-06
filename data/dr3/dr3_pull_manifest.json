@@ -1,0 +1,80 @@
+{
+  "release": "Gaia DR3",
+  "pulled_utc": "2026-12-06T19:55:09.092291+00:00",
+  "total_rows": 1458103,
+  "parquet_sha256": "f71946d559791ee209cfd6c522319338a4cf45eda101e6b0e79e40ed17f410eb",
+  "slices": [
+    {
+      "ra_min": 0.0,
+      "ra_max": 30.0,
+      "rows": 134420,
+      "cached": true
+    },
+    {
+      "ra_min": 30.0,
+      "ra_max": 60.0,
+      "rows": 133154,
+      "cached": true
+    },
+    {
+      "ra_min": 60.0,
+      "ra_max": 90.0,
+      "rows": 117157,
+      "cached": true
+    },
+    {
+      "ra_min": 90.0,
+      "ra_max": 120.0,
+      "rows": 85514,
+      "cached": true
+    },
+    {
+      "ra_min": 120.0,
+      "ra_max": 150.0,
+      "rows": 114789,
+      "cached": true
+    },
+    {
+      "ra_min": 150.0,
+      "ra_max": 180.0,
+      "rows": 127561,
+      "cached": true
+    },
+    {
+      "ra_min": 180.0,
+      "ra_max": 210.0,
+      "rows": 131237,
+      "cached": true
+    },
+    {
+      "ra_min": 210.0,
+      "ra_max": 240.0,
+      "rows": 135600,
+      "cached": true
+    },
+    {
+      "ra_min": 240.0,
+      "ra_max": 270.0,
+      "rows": 120368,
+      "cached": true
+    },
+    {
+      "ra_min": 270.0,
+      "ra_max": 300.0,
+      "rows": 91278,
+      "cached": true
+    },
+    {
+      "ra_min": 300.0,
+      "ra_max": 330.0,
+      "rows": 128651,
+      "cached": true
+    },
+    {
+      "ra_min": 330.0,
+      "ra_max": 360.0,
+      "rows": 138374,
+      "cached": true
+    }
+  ]
+}

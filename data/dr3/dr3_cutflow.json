@@ -1,0 +1,18 @@
+{
+  "cutflow": {
+    "input_stars": 1458103,
+    "base_astrometry_stars": 921211,
+    "spatial_candidate_pairs": 511799,
+    "parallax_consistent_pairs": 50758,
+    "in_sep_window_pairs": 34107,
+    "isolated_pairs": 28118,
+    "after_parallax_snr_20": 27543,
+    "after_ruwe": 16192,
+    "after_aen_vis_ipd_nss": 15415,
+    "after_main_sequence_cmd": 11967,
+    "final_clean_pairs": 8601
+  },
+  "n_shifted_sky_chance_pairs": 32,
+  "chance_rate_estimated_pct": 0.1860248808278107,
+  "n_dual_rv_3d": 0
+}
