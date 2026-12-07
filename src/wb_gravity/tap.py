@@ -358,7 +358,7 @@ def build_dr4_queries(
             f"WHERE {_sid_both('n')} AND (g.parallax > {p_min} OR n.parallax > {p_min}) AND g.phot_g_mean_mag < {g_max}"
         ),
         "nss_acceleration_astro": (
-            "SELECT n.source_id, n.solution_type, n.accel_ra, n.accel_dec, "
+            "SELECT n.source_id, n.solution_type, n.acceleration_ra, n.acceleration_dec, "
             "n.significance, n.gof, n.flags, n.parallax, n.parallax_error, "
             "n.pmra, n.pmra_error, n.pmdec, n.pmdec_error "
             "FROM gaiadr4.nss_acceleration_astro AS n "
@@ -405,7 +405,7 @@ def build_dr4_queries(
             f"WHERE {_sid_both('n')} AND (g.parallax > {p_min} OR n.parallax > {p_min}) AND g.phot_g_mean_mag < {g_max}"
         ),
         "nss_acceleration_astro_supp": (
-            "SELECT n.source_id, n.solution_type, n.accel_ra, n.accel_dec, "
+            "SELECT n.source_id, n.solution_type, n.acceleration_ra, n.acceleration_dec, "
             "n.significance, n.gof, n.flags "
             "FROM gaiadr4.nss_acceleration_astro_supp AS n "
             "JOIN gaiadr4.gaia_source AS g ON n.source_id = g.source_id "

@@ -1,6 +1,6 @@
 {
-  "created_utc": "2026-12-07T06:00:16.795687+00:00",
-  "root_sha256": "cdf4fc80ac06d551bc6b656d95594307a83f84b494cf7f4c867e28ce266fe75f",
+  "created_utc": "2026-12-07T07:05:46.235292+00:00",
+  "root_sha256": "1b37ed9ef1c5b6fd8476c954c659995ee8771b49881b642ffb3dd9e3c44a45f9",
   "files": {
     "config/protocol_v1.json": "88e4d02aff75fd253939014035254df646b7ebcf288f246a611d1d96bcb6e9b5",
     "scripts/01_validate_mocks.py": "baf4602026c484ee58e2e096112006a7d3aeba4d74fd7f9b4d54b005cff93cba",
@@ -14,7 +14,7 @@
     "src/wb_gravity/catalog.py": "b95650f16be6e64d57ff5b88a56ceb26886b7aacc9e5fdc7892bf2cf820ff2ea",
     "src/wb_gravity/estimators.py": "f72a896d05bb2e9a6d319c9e0ac3fe987df10d2fc453732fef8fe4947ab09260",
     "src/wb_gravity/gravity_models.py": "4fb940ba941b399e06346d645bd33aa412242f339a8ce3a8e36c57e3c5587d6f",
-    "src/wb_gravity/tap.py": "44439be3da57e09e993aef981d49912c1314594cb59ff79c28f127cc64ff6ff1",
+    "src/wb_gravity/tap.py": "5f095757002226f43ceef75cbb24157f37174a67d2c9a5e69f061a7f84ce1990",
     "src/wb_gravity/triples.py": "93b234f7bef4f5df76b84be55ec2b79b32a51f8d4fcdb2976a78c368f44b3c67",
     "src/wb_gravity/validation.py": "7368e669c9bd65bb83a075323c6770bfe9052d9eccb470ccacbe45a0cf7fc0ec"
   }
