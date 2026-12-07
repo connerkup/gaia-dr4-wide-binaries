@@ -1,6 +1,6 @@
 {
-  "created_utc": "2026-12-07T05:17:43.810800+00:00",
-  "root_sha256": "92159851ebd848e7e9827b1f0ac2ba2d3c69eb39647fdfc27f772e01ac4a7f93",
+  "created_utc": "2026-12-07T05:39:48.256020+00:00",
+  "root_sha256": "5e61fd320bce8cf0d41a0856ea5b5ce86d2010d69e814d2d795ece389cc5167b",
   "files": {
     "config/protocol_v1.json": "88e4d02aff75fd253939014035254df646b7ebcf288f246a611d1d96bcb6e9b5",
     "scripts/01_validate_mocks.py": "baf4602026c484ee58e2e096112006a7d3aeba4d74fd7f9b4d54b005cff93cba",
@@ -11,10 +11,10 @@
     "scripts/06_run_dr4_analysis.py": "58587c03211f76b3d68b050b55c701c576b9fead28b39990079cc86ec6df8825",
     "src/wb_gravity/__init__.py": "51d2fd31a0cd6f65de925f79d27387db6ae5733bbef8b13d39df905082431178",
     "src/wb_gravity/blinding.py": "a3cb4066cf2d49860bfc8bd513ea3b0899d19ad5bdfc009abb0fa5387f61e95f",
-    "src/wb_gravity/catalog.py": "54e2114dca222135fa37fd81ae85ab1f38ec970663c00c241eae5fa3fd6e9db7",
+    "src/wb_gravity/catalog.py": "b95650f16be6e64d57ff5b88a56ceb26886b7aacc9e5fdc7892bf2cf820ff2ea",
     "src/wb_gravity/estimators.py": "f72a896d05bb2e9a6d319c9e0ac3fe987df10d2fc453732fef8fe4947ab09260",
     "src/wb_gravity/gravity_models.py": "4fb940ba941b399e06346d645bd33aa412242f339a8ce3a8e36c57e3c5587d6f",
-    "src/wb_gravity/tap.py": "ba429eb1413780c2d6101add66d5f035d6281e79ffac86c6df54d1ff77a0b47f",
+    "src/wb_gravity/tap.py": "0ef817b6c20afd9860d941dad58ac018676036db434eb7f6f94969175c003032",
     "src/wb_gravity/triples.py": "93b234f7bef4f5df76b84be55ec2b79b32a51f8d4fcdb2976a78c368f44b3c67",
     "src/wb_gravity/validation.py": "7368e669c9bd65bb83a075323c6770bfe9052d9eccb470ccacbe45a0cf7fc0ec"
   }

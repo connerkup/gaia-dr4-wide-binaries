@@ -349,13 +349,18 @@ def load_dr4_nss_vetoes(dr4_dir: Path, include_supp: bool = False) -> Dict[str, 
     internal_tables = [
         "dr4_nss_two_body_orbit.parquet",
         "dr4_nss_multiple_orbits.parquet",
+        "dr4_nss_acceleration_astro.parquet",
         "dr4_nss_non_linear_spectro.parquet",
         "dr4_nss_vim_fl.parquet",
     ]
     resolved_tables = ["dr4_nss_resolved_pair.parquet"]
     if include_supp:
         internal_tables.extend(
-            ["dr4_nss_two_body_orbit_supp.parquet", "dr4_nss_multiple_orbits_supp.parquet"]
+            [
+                "dr4_nss_two_body_orbit_supp.parquet",
+                "dr4_nss_multiple_orbits_supp.parquet",
+                "dr4_nss_acceleration_astro_supp.parquet",
+            ]
         )
         resolved_tables.append("dr4_nss_resolved_pair_supp.parquet")
 
