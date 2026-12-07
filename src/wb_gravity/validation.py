@@ -192,7 +192,7 @@ def run_mock_suite(
                 "expected_alpha_simple": exp_alpha,
                 "expected_gamma_low_accel": exp_gamma,
             },
-            "banik_2d": {k: v for k, v in banik.items() if not k.startswith("profile_")},
+            "banik_2d": {k: v for k, v in banik.items() if not k.startswith("profile_") and k != "best_fit_pdf"},
             "boufourou": bouf,
             "chae": chae,
             "k37_onset": k37,

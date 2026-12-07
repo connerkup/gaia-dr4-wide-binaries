@@ -1,7 +1,9 @@
 """Wide-binary pair finding, empirical mass-luminosity, and 3D perspective kinematics."""
 from __future__ import annotations
 
-from typing import Any, Dict, Tuple
+import re
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 import numpy as np
 import pandas as pd
@@ -276,7 +278,7 @@ def compute_relative_kinematics(
         & np.isfinite(rv2)
         & (rve1 > 0)
         & (rve2 > 0)
-        & (np.hypot(rve1, rve2) < dual_rv_sigma_max_kms)
+        & (np.hypot(rve1, rve2) <= dual_rv_sigma_max_kms)
     )
     drv = np.where(dual_rv_ok, rv2 - rv1, np.nan)
     sigma_drv = np.where(dual_rv_ok, np.hypot(rve1, rve2), np.nan)
@@ -320,12 +322,124 @@ def _unit_vectors(ra_deg: np.ndarray, dec_deg: np.ndarray) -> np.ndarray:
     return np.column_stack([cd * np.cos(ra), cd * np.sin(ra), np.sin(dec)])
 
 
+def _bool_flag_true(df: pd.DataFrame, col: str) -> np.ndarray:
+    """Return boolean array marking truthy values in a flag column (handles bool/int/str)."""
+    if col not in df.columns:
+        return np.zeros(len(df), dtype=bool)
+    s = df[col]
+    if pd.api.types.is_bool_dtype(s):
+        return s.fillna(False).to_numpy(dtype=bool)
+    if pd.api.types.is_numeric_dtype(s):
+        return s.fillna(0).to_numpy(dtype=float) != 0.0
+    txt = s.fillna("").astype(str).str.strip().str.lower()
+    return txt.isin({"1", "1.0", "true", "t", "yes", "y"}).to_numpy(dtype=bool)
+
+
+def _dr4_source_flag_mask(df: pd.DataFrame) -> np.ndarray:
+    """Mask pairs where either component carries a DR4 astrometric/blend/SB2 caution flag."""
+    flagged = np.zeros(len(df), dtype=bool)
+    for base in ("unreliable_astrometry", "blended", "rv_assumed_sb2", "tentative_parallax_bias"):
+        for suffix in ("_1", "_2"):
+            flagged |= _bool_flag_true(df, f"{base}{suffix}")
+    return flagged
+
+
+def load_dr4_nss_vetoes(dr4_dir: Path, include_supp: bool = False) -> Dict[str, Any]:
+    """Load Gaia DR4 NSS tables into internal-companion sets and partner-aware link graphs."""
+    internal_tables = [
+        "dr4_nss_two_body_orbit.parquet",
+        "dr4_nss_multiple_orbits.parquet",
+        "dr4_nss_non_linear_spectro.parquet",
+        "dr4_nss_vim_fl.parquet",
+    ]
+    resolved_tables = ["dr4_nss_resolved_pair.parquet"]
+    if include_supp:
+        internal_tables.extend(
+            ["dr4_nss_two_body_orbit_supp.parquet", "dr4_nss_multiple_orbits_supp.parquet"]
+        )
+        resolved_tables.append("dr4_nss_resolved_pair_supp.parquet")
+
+    internal_ids: Set[int] = set()
+    for fname in internal_tables:
+        p = dr4_dir / fname
+        if not p.is_file():
+            continue
+        tdf = pd.read_parquet(p, columns=["source_id"])
+        if len(tdf) > 0:
+            internal_ids.update(int(x) for x in tdf["source_id"].dropna().astype(np.int64))
+
+    resolved_links: Dict[int, Set[int]] = {}
+    for fname in resolved_tables:
+        p = dr4_dir / fname
+        if not p.is_file():
+            continue
+        rdf = pd.read_parquet(p)
+        if len(rdf) == 0:
+            continue
+        sec_col = "source_id_secondary" if "source_id_secondary" in rdf.columns else "source_id2"
+        for s1, s2 in zip(rdf["source_id"], rdf[sec_col]):
+            if pd.isna(s1) or pd.isna(s2):
+                continue
+            i1, i2 = int(s1), int(s2)
+            resolved_links.setdefault(i1, set()).add(i2)
+            resolved_links.setdefault(i2, set()).add(i1)
+
+    multiplicity_links: Dict[int, Tuple[int, Set[int]]] = {}
+    mp = dr4_dir / "dr4_nss_multiplicity.parquet"
+    if mp.is_file():
+        mdf = pd.read_parquet(mp)
+        for sid, npairs, rel in zip(mdf["source_id"], mdf["number_of_pairs"], mdf["related_sources"]):
+            if pd.isna(sid):
+                continue
+            n_p = int(npairs) if pd.notna(npairs) else 0
+            rel_set = {int(tok) for tok in re.findall(r"\d+", "" if pd.isna(rel) else str(rel))}
+            multiplicity_links[int(sid)] = (n_p, rel_set)
+
+    return {
+        "include_supp": include_supp,
+        "internal_ids": internal_ids,
+        "resolved_links": resolved_links,
+        "multiplicity_links": multiplicity_links,
+    }
+
+
+def _partner_triple_veto_mask(
+    sid1: np.ndarray, sid2: np.ndarray, vetoes: Dict[str, Any]
+) -> np.ndarray:
+    """Return True where NSS resolved_pair or multiplicity links either star to a 3rd star."""
+    res_links: Dict[int, Set[int]] = vetoes.get("resolved_links", {})
+    mult_links: Dict[int, Tuple[int, Set[int]]] = vetoes.get("multiplicity_links", {})
+    out = np.zeros(len(sid1), dtype=bool)
+    for k in range(len(sid1)):
+        s1 = int(sid1[k])
+        s2 = int(sid2[k])
+        l1 = res_links.get(s1)
+        if l1 is not None and any(p != s2 for p in l1):
+            out[k] = True
+            continue
+        l2 = res_links.get(s2)
+        if l2 is not None and any(p != s1 for p in l2):
+            out[k] = True
+            continue
+        m1 = mult_links.get(s1)
+        if m1 is not None and (m1[0] >= 2 or any(p not in (s1, s2) for p in m1[1])):
+            out[k] = True
+            continue
+        m2 = mult_links.get(s2)
+        if m2 is not None and (m2[0] >= 2 or any(p not in (s1, s2) for p in m2[1])):
+            out[k] = True
+    return out
+
+
 def find_wide_binaries(
     stars: pd.DataFrame,
     config: Dict[str, Any],
     apply_perspective: bool = True,
     ml_method: str = "pecaut_mamajek",
     ra_shift_deg: float = 0.0,
+    dr4_nss_vetoes: Optional[Dict[str, Any]] = None,
+    apply_dr4_source_flags: bool = True,
+    rv_gof_max: Optional[float] = None,
 ) -> Tuple[pd.DataFrame, Dict[str, int]]:
     """Identify isolated Solar-neighborhood wide binaries and track cutflow counts.
 
@@ -487,7 +601,7 @@ def find_wide_binaries(
         pairs,
         apply_perspective=apply_perspective,
         ml_method=ml_method,
-        dual_rv_sigma_max_kms=float(config.get("dual_rv_sigma_max_kms", 0.15)),
+        dual_rv_sigma_max_kms=float(config.get("dual_rv_sigma_max_kms", 0.30)),
     )
 
     # Filter to exact projected separation window [r_min_kau, r_max_kau] & v_sky < 15 km/s pre-cut
@@ -566,9 +680,34 @@ def find_wide_binaries(
     ipd_ok = (pairs["ipd_frac_multi_peak_1"].fillna(0.0) <= ipd_max) & (
         pairs["ipd_frac_multi_peak_2"].fillna(0.0) <= ipd_max
     )
-    nss_ok = (pairs["non_single_star_1"].fillna(0) == 0) & (pairs["non_single_star_2"].fillna(0) == 0)
+    if "non_single_star_1" in pairs.columns and "non_single_star_2" in pairs.columns:
+        nss_ok = (pairs["non_single_star_1"].fillna(0) == 0) & (pairs["non_single_star_2"].fillna(0) == 0)
+    else:
+        nss_ok = np.ones(len(pairs), dtype=bool)
     q_astro = q_plx & q_ruwe & aen_ok & vis_ok & ipd_ok & nss_ok
     cutflow["after_aen_vis_ipd_nss"] = int(q_astro.sum())
+
+    if apply_dr4_source_flags:
+        q_astro = q_astro & (~_dr4_source_flag_mask(pairs))
+    if rv_gof_max is not None and "rv_renormalised_gof_1" in pairs.columns and "rv_renormalised_gof_2" in pairs.columns:
+        g1 = pairs["rv_renormalised_gof_1"]
+        g2 = pairs["rv_renormalised_gof_2"]
+        q_astro = q_astro & (g1.isna() | (g1 <= rv_gof_max)) & (g2.isna() | (g2 <= rv_gof_max))
+    cutflow["after_dr4_source_flags"] = int(q_astro.sum())
+
+    if dr4_nss_vetoes is not None:
+        sid1 = pairs["source_id_1"].to_numpy(dtype=np.int64)
+        sid2 = pairs["source_id_2"].to_numpy(dtype=np.int64)
+        internal_ids: Set[int] = dr4_nss_vetoes.get("internal_ids", set())
+        not_internal = np.array([(int(a) not in internal_ids) and (int(b) not in internal_ids) for a, b in zip(sid1, sid2)], dtype=bool)
+        q_astro = q_astro & not_internal
+        cutflow["after_dr4_nss_internal"] = int(q_astro.sum())
+        not_partner_triple = ~_partner_triple_veto_mask(sid1, sid2, dr4_nss_vetoes)
+        q_astro = q_astro & not_partner_triple
+        cutflow["after_dr4_nss_partner_triple"] = int(q_astro.sum())
+    else:
+        cutflow["after_dr4_nss_internal"] = int(q_astro.sum())
+        cutflow["after_dr4_nss_partner_triple"] = int(q_astro.sum())
 
     dmg_max = float(config.get("delta_mg_ms_max", 0.8))
     q_ms = (
@@ -621,3 +760,119 @@ def build_shifted_sky_background(
     combined = pd.concat(frames, ignore_index=True)
     combined["chance_weight"] = 1.0 / len(shifts_deg)
     return combined
+
+
+def summarize_dr3_to_dr4_longitudinal(
+    dr3_pairs: pd.DataFrame,
+    dr4_stars: pd.DataFrame,
+    dr4_nss_vetoes: Dict[str, Any],
+    config: Dict[str, Any],
+    ml_method: str = "pecaut_mamajek",
+) -> Tuple[Dict[str, Any], pd.DataFrame]:
+    """Cross-match DR3 clean pairs against DR4 epochs & NSS tables to audit 34m -> 66m changes."""
+    stars_df = dr4_stars.drop_duplicates(subset=["source_id"]).copy()
+    if "phot_bp_rp_excess_factor" not in stars_df.columns or stars_df["phot_bp_rp_excess_factor"].isna().all():
+        if {"phot_bp_mean_flux", "phot_rp_mean_flux", "phot_g_mean_flux"}.issubset(stars_df.columns):
+            stars_df["phot_bp_rp_excess_factor"] = (
+                stars_df["phot_bp_mean_flux"] + stars_df["phot_rp_mean_flux"]
+            ) / np.maximum(stars_df["phot_g_mean_flux"], 1e-12)
+        else:
+            stars_df["phot_bp_rp_excess_factor"] = np.nan
+
+    p_sid1 = dr3_pairs["source_id_1"].to_numpy(dtype=np.int64)
+    p_sid2 = dr3_pairs["source_id_2"].to_numpy(dtype=np.int64)
+    avail = set(stars_df["source_id"].astype(np.int64).tolist())
+    both_found = np.array([(int(a) in avail) and (int(b) in avail) for a, b in zip(p_sid1, p_sid2)], dtype=bool)
+
+    dr3_matched = dr3_pairs.loc[both_found].reset_index(drop=True)
+    if len(dr3_matched) == 0:
+        return {"n_dr3_input": int(len(dr3_pairs)), "n_matched_in_dr4": 0, "strata": []}, pd.DataFrame()
+
+    star_idx = stars_df.set_index("source_id")
+    s1 = star_idx.loc[dr3_matched["source_id_1"].to_numpy(dtype=np.int64)].reset_index().add_suffix("_1")
+    s2 = star_idx.loc[dr3_matched["source_id_2"].to_numpy(dtype=np.int64)].reset_index().add_suffix("_2")
+    dr4_matched = pd.concat([s1, s2], axis=1)
+    dr4_matched = compute_relative_kinematics(
+        dr4_matched,
+        apply_perspective=True,
+        ml_method=ml_method,
+        dual_rv_sigma_max_kms=float(config.get("dual_rv_sigma_max_kms", 0.30)),
+    )
+
+    sid1 = dr4_matched["source_id_1"].to_numpy(dtype=np.int64)
+    sid2 = dr4_matched["source_id_2"].to_numpy(dtype=np.int64)
+    internal_ids: Set[int] = dr4_nss_vetoes.get("internal_ids", set())
+    f_nss_int = np.array([(int(a) in internal_ids) or (int(b) in internal_ids) for a, b in zip(sid1, sid2)], dtype=bool)
+    f_nss_part = _partner_triple_veto_mask(sid1, sid2, dr4_nss_vetoes)
+    f_src = _dr4_source_flag_mask(dr4_matched)
+
+    ruwe_max = float(config["ruwe_max"])
+    aen_max = float(config["aen_max_mas"])
+    f_ruwe_aen = (
+        (dr4_matched["ruwe_1"].fillna(1.0) >= ruwe_max)
+        | (dr4_matched["ruwe_2"].fillna(1.0) >= ruwe_max)
+        | (dr4_matched["astrometric_excess_noise_1"].fillna(0.0) >= aen_max)
+        | (dr4_matched["astrometric_excess_noise_2"].fillna(0.0) >= aen_max)
+    ).to_numpy(dtype=bool)
+    f_any = f_nss_int | f_nss_part | f_src | f_ruwe_aen
+
+    vt3 = dr3_matched["v_tilde"].to_numpy(dtype=float)
+    vt4 = dr4_matched["v_tilde"].to_numpy(dtype=float)
+    svt3 = dr3_matched["sigma_v_tilde"].to_numpy(dtype=float)
+    svt4 = dr4_matched["sigma_v_tilde"].to_numpy(dtype=float)
+
+    matched_df = pd.DataFrame(
+        {
+            "source_id_1": sid1,
+            "source_id_2": sid2,
+            "r_sky_kau": dr3_matched["r_sky_kau"].to_numpy(dtype=float),
+            "v_tilde_dr3": vt3,
+            "v_tilde_dr4": vt4,
+            "sigma_v_tilde_dr3": svt3,
+            "sigma_v_tilde_dr4": svt4,
+            "flagged_nss_internal": f_nss_int,
+            "flagged_nss_partner_triple": f_nss_part,
+            "flagged_source_flags": f_src,
+            "flagged_ruwe_aen": f_ruwe_aen,
+            "flagged_any": f_any,
+        }
+    )
+
+    strata_defs: List[Tuple[str, np.ndarray]] = [
+        ("all", np.ones(len(matched_df), dtype=bool)),
+        ("core_le_1p0", vt3 <= 1.0),
+        ("mid_1p0_to_1p5", (vt3 > 1.0) & (vt3 <= 1.5)),
+        ("tail_gt_1p5", vt3 > 1.5),
+    ]
+    strata = []
+    for name, m in strata_defs:
+        n_s = int(m.sum())
+        if n_s == 0:
+            strata.append({"stratum": name, "n": 0})
+            continue
+        surv = m & (~f_any)
+        dv = vt4[surv] - vt3[surv] if np.any(surv) else np.array([np.nan])
+        sr = svt4[surv] / np.maximum(svt3[surv], 1e-6) if np.any(surv) else np.array([np.nan])
+        strata.append(
+            {
+                "stratum": name,
+                "n": n_s,
+                "pct_flagged_nss_internal": float(100.0 * f_nss_int[m].mean()),
+                "pct_flagged_nss_partner_triple": float(100.0 * f_nss_part[m].mean()),
+                "pct_flagged_source_flags": float(100.0 * f_src[m].mean()),
+                "pct_flagged_ruwe_aen": float(100.0 * f_ruwe_aen[m].mean()),
+                "pct_flagged_any_dr4": float(100.0 * f_any[m].mean()),
+                "n_surviving_clean": int(surv.sum()),
+                "median_delta_vt_surviving": float(np.nanmedian(dv)),
+                "iqr_16_84_delta_vt_surviving": [float(np.nanpercentile(dv, 16)), float(np.nanpercentile(dv, 84))],
+                "median_sigma_vt_ratio_dr4_over_dr3": float(np.nanmedian(sr)),
+            }
+        )
+
+    summary = {
+        "n_dr3_input": int(len(dr3_pairs)),
+        "n_matched_in_dr4": int(len(matched_df)),
+        "match_rate_pct": float(100.0 * len(matched_df) / max(len(dr3_pairs), 1)),
+        "strata": strata,
+    }
+    return summary, matched_df

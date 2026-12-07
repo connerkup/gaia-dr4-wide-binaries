@@ -7,11 +7,16 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 from scipy.ndimage import gaussian_filter1d
-from scipy.optimize import minimize
+from scipy.optimize import minimize, minimize_scalar
 from scipy.special import i0e
 from scipy.stats import chi2
 
 from wb_gravity.catalog import AU_M, G_SI, MSUN_KG
+from wb_gravity.gravity_models import (
+    E_MAX,
+    _random_rotation_matrices,
+    solve_kepler_mean_anomaly,
+)
 
 
 def _convolve_rows(pdf: np.ndarray, vt_edges: np.ndarray, sigma_vt_per_bin: np.ndarray) -> np.ndarray:
@@ -131,6 +136,7 @@ def fit_banik_2d_likelihood(
     )
 
     eps_floor = 1e-10
+    ge_max = float(gamma_grid[-1])
 
     def _scale_pdf_cdf(pdf_row: np.ndarray, scale: float) -> np.ndarray:
         if abs(scale - 1.0) < 1e-9:
@@ -142,7 +148,7 @@ def fit_banik_2d_likelihood(
     def _model_pdf(alpha: float, f_trip: float, ge_base: float, delta_ge: float, f_ch: float) -> np.ndarray:
         pdf_bin = np.zeros_like(counts, dtype=float)
         for b in range(len(r_edges) - 1):
-            ge_b = float(np.clip(ge_base + delta_ge * float(r_pivot[b]), 0.0, 2.0))
+            ge_b = float(np.clip(ge_base + delta_ge * float(r_pivot[b]), 0.0, ge_max))
             p_n = _interp_template(newt_conv, gamma_grid, ge_b)[b]
             p_m = _interp_template(alt_conv, gamma_grid, ge_b)[b]
             if 0.0 <= alpha <= 1.0:
@@ -170,7 +176,7 @@ def fit_banik_2d_likelihood(
 
     def _neg_ll(alpha: float, nuis: np.ndarray) -> float:
         ft = float(np.clip(nuis[0], 0.0, 0.55))
-        ge = float(np.clip(nuis[1], 0.0, 2.0))
+        ge = float(np.clip(nuis[1], 0.0, ge_max))
         fc = float(np.clip(nuis[2], 0.0, 0.25))
         dge = float(np.clip(nuis[3], 0.0, 0.60)) if allow_monotonic_ge_slope else 0.0
         a_c = float(np.clip(alpha, -0.35, 1.45))
@@ -179,10 +185,10 @@ def fit_banik_2d_likelihood(
 
     if allow_monotonic_ge_slope:
         nuis0_init = np.array([0.20, 1.2, 0.02, 0.15])
-        nuis_bounds = [(0.0, 0.55), (0.0, 2.0), (0.0, 0.25), (0.0, 0.60)]
+        nuis_bounds = [(0.0, 0.55), (0.0, ge_max), (0.0, 0.25), (0.0, 0.60)]
     else:
         nuis0_init = np.array([0.20, 1.2, 0.02])
-        nuis_bounds = [(0.0, 0.55), (0.0, 2.0), (0.0, 0.25)]
+        nuis_bounds = [(0.0, 0.55), (0.0, ge_max), (0.0, 0.25)]
 
     mle_starts = [
         minimize(
@@ -223,7 +229,19 @@ def fit_banik_2d_likelihood(
     z_alt = math.copysign(math.sqrt(max(2.0 * (ll_max - ll_1), 0.0)), alpha_best - 1.0)
 
     ge_low = float(best_nuis[1])
-    ge_high = ge_low + (float(best_nuis[3]) if allow_monotonic_ge_slope else 0.0)
+    delta_ge_best = float(best_nuis[3]) if allow_monotonic_ge_slope else 0.0
+    ge_high = ge_low + delta_ge_best
+    best_pdf = _model_pdf(alpha_best, float(best_nuis[0]), ge_low, delta_ge_best, float(best_nuis[2]))
+    exp_counts = counts.sum(axis=1, keepdims=True) * best_pdf
+    m_nz = counts > 0
+    poisson_deviance = float(
+        2.0
+        * np.sum(
+            counts[m_nz] * np.log(counts[m_nz] / np.maximum(exp_counts[m_nz], 1e-12))
+            - (counts[m_nz] - exp_counts[m_nz])
+        )
+    )
+    n_nonzero_cells = int(m_nz.sum())
     return {
         "gravity_model": gravity_model,
         "alpha_grav": alpha_best,
@@ -234,6 +252,9 @@ def fit_banik_2d_likelihood(
         "ll_max": ll_max,
         "ll_newton": ll_0,
         "ll_alt_model": ll_1,
+        "poisson_deviance": poisson_deviance,
+        "n_nonzero_cells": n_nonzero_cells,
+        "deviance_per_cell": poisson_deviance / max(n_nonzero_cells, 1),
         "nuisance_mle": {
             "f_triple": float(best_nuis[0]),
             "gamma_e_low": ge_low,
@@ -243,6 +264,7 @@ def fit_banik_2d_likelihood(
         "n_pairs": int(len(pairs)),
         "profile_grid": alpha_grid.tolist(),
         "profile_logl": prof_ll.tolist(),
+        "best_fit_pdf": best_pdf.tolist(),
     }
 
 
@@ -299,9 +321,10 @@ def fit_boufourou_estimators(
     counts_test, _, _ = np.histogram2d(r_vals, vt_vals, bins=[r_edges, vt_edges])
     counts_sub = counts_test[test_bin_idx]
     r_centers = np.sqrt(r_edges[:-1] * r_edges[1:])
+    ge_max = float(gamma_grid[-1])
 
     def _mix_neg_ll(gamma_eff: float, f_trip: float, ge: float, f_ch: float, c_mat: np.ndarray) -> float:
-        ge_c = float(np.clip(ge, 0.0, 2.0))
+        ge_c = float(np.clip(ge, 0.0, ge_max))
         ft_c = float(np.clip(f_trip, 0.0, 0.55))
         fc_c = float(np.clip(f_ch, 0.0, 0.25))
         s_g = math.sqrt(float(np.clip(gamma_eff, 0.70, 1.70)))
@@ -328,7 +351,7 @@ def fit_boufourou_estimators(
 
         def _ctrl_nll(th: np.ndarray) -> float:
             ft_c = float(np.clip(th[0], 0.0, 0.55))
-            ge_c = float(np.clip(th[1], 0.0, 2.0))
+            ge_c = float(np.clip(th[1], 0.0, ge_max))
             newt_c = _interp_template(newt_bank_conv, gamma_grid, ge_c)
             ll_c = 0.0
             for rk, b in enumerate(ctrl_bin_idx):
@@ -337,8 +360,8 @@ def fit_boufourou_estimators(
                 ll_c += float(np.sum(counts_ctrl[rk] * np.log(row_c)))
             return -ll_c
 
-        r_ctrl = minimize(_ctrl_nll, np.array([0.20, 1.1]), method="Powell", bounds=[(0.0, 0.55), (0.0, 2.0)])
-        ge_anchor = float(np.clip(r_ctrl.x[1], 0.0, 2.0))
+        r_ctrl = minimize(_ctrl_nll, np.array([0.20, 1.1]), method="Powell", bounds=[(0.0, 0.55), (0.0, ge_max)])
+        ge_anchor = float(np.clip(r_ctrl.x[1], 0.0, ge_max))
 
     mix_nuis_bounds = [(0.0, 0.55), (0.0, 0.25)]
     res_mix = minimize(
@@ -400,16 +423,79 @@ def fit_boufourou_estimators(
     }
 
 
+def _mc_newton_3d_medians(
+    sigma_sky_vt: np.ndarray,
+    sigma_z_vt: np.ndarray,
+    gamma_e: float,
+    rng: np.random.Generator,
+    n_mc: int = 30000,
+) -> Tuple[float, float]:
+    """Noise-matched 3D Newtonian Keplerian v_tilde_3d medians (unclipped and <=2.0 clipped)."""
+    u_e = rng.uniform(0.0, 1.0, size=n_mc)
+    ecc = E_MAX * (u_e ** (1.0 / (1.0 + float(gamma_e))))
+    mean_anom = rng.uniform(0.0, 2.0 * np.pi, size=n_mc)
+    E = solve_kepler_mean_anomaly(mean_anom, ecc)
+    ce, se = np.cos(E), np.sin(E)
+    r_rel = 1.0 - ecc * ce
+    sq1e = np.sqrt(1.0 - ecc**2)
+    pos_orb = np.stack([ce - ecc, sq1e * se, np.zeros_like(E)], axis=-1)
+    vel_orb = np.stack([-se, sq1e * ce, np.zeros_like(E)], axis=-1) / r_rel[:, None]
+    R = _random_rotation_matrices(rng, n_mc)
+    pos_3d = np.einsum("nij,nj->ni", R, pos_orb)
+    vel_3d = np.einsum("nij,nj->ni", R, vel_orb)
+    r_sky_rel = np.maximum(np.hypot(pos_3d[:, 0], pos_3d[:, 1]), 1e-6)
+    vx_t = vel_3d[:, 0] * np.sqrt(r_sky_rel)
+    vy_t = vel_3d[:, 1] * np.sqrt(r_sky_rel)
+    vz_t = vel_3d[:, 2] * np.sqrt(r_sky_rel)
+
+    idx = rng.integers(0, len(sigma_sky_vt), size=n_mc)
+    ss = sigma_sky_vt[idx]
+    sz = sigma_z_vt[idx]
+    v3_obs = np.sqrt(
+        (vx_t + rng.normal(0.0, ss)) ** 2
+        + (vy_t + rng.normal(0.0, ss)) ** 2
+        + (vz_t + rng.normal(0.0, sz)) ** 2
+    )
+    med_all = float(np.median(v3_obs))
+    clipped = v3_obs[v3_obs <= 2.0]
+    med_clip = float(np.median(clipped)) if len(clipped) > 20 else med_all
+    return med_all, med_clip
+
+
 def fit_chae_acceleration_bins(
     pairs: pd.DataFrame,
     templates: Dict[str, Any],
     triple_pdf: np.ndarray,
     config: Dict[str, Any],
     f_triple_assumed: Optional[float] = None,
+    chance_bg: Optional[pd.DataFrame] = None,
+    gamma_e_assumed: float = 1.4,
+    f_chance_assumed: float = 0.03,
 ) -> Dict[str, Any]:
-    """Compute Chae-style 2D gamma_g and dual-RV 3D Gamma across log10(g_N) bins."""
+    """Compute Chae-style 2D raw/core/forward-mixture gamma_g and noise-matched 3D dual-RV Gamma."""
     log_gn = np.log10(np.maximum(pairs["g_n_m_s2"].to_numpy(dtype=float), 1e-14))
     vt = pairs["v_tilde"].to_numpy(dtype=float)
+    r_vals = pairs["r_sky_kau"].to_numpy(dtype=float)
+    svt = (
+        pairs["sigma_v_tilde"].to_numpy(dtype=float)
+        if "sigma_v_tilde" in pairs.columns
+        else np.full(len(pairs), 0.03, dtype=float)
+    )
+
+    r_edges = np.asarray(templates["r_edges_kau"], dtype=float)
+    vt_edges = np.asarray(templates["vt_edges"], dtype=float)
+    gamma_grid = np.asarray(templates["gamma_e_grid"], dtype=float)
+    r_centers = np.sqrt(r_edges[:-1] * r_edges[1:])
+    ge_use = float(np.clip(gamma_e_assumed, gamma_grid[0], gamma_grid[-1]))
+
+    sigma_per_bin = np.zeros(len(r_edges) - 1, dtype=float)
+    for b in range(len(r_edges) - 1):
+        mb = (r_vals >= r_edges[b]) & (r_vals < r_edges[b + 1])
+        sigma_per_bin[b] = float(np.median(svt[mb])) if np.any(mb) else 0.03
+
+    newt_ge_conv = _convolve_rows(_interp_template(templates["newton"], gamma_grid, ge_use), vt_edges, sigma_per_bin)
+    trip_conv = _convolve_rows(triple_pdf, vt_edges, sigma_per_bin)
+    chance_pdf = _chance_pdf_from_bg(chance_bg, r_edges, vt_edges)
 
     # Reference Newtonian core median from high-acceleration calibration bin [-9.0, -7.5]
     hi_mask = (log_gn >= -9.0) & (log_gn <= -7.5)
@@ -423,7 +509,8 @@ def fit_chae_acceleration_bins(
     ]
     rows: List[Dict[str, Any]] = []
     rng = np.random.default_rng(int(config["seed"]) + 13)
-    f_tr = 0.0 if f_triple_assumed is None else float(f_triple_assumed)
+    f_ch_use = float(np.clip(f_chance_assumed, 0.0, 0.25))
+    g_grid = np.linspace(0.75, 1.65, 121)
 
     for label, lo, hi in bins_spec:
         m = (log_gn >= lo) & (log_gn < hi)
@@ -435,8 +522,43 @@ def fit_chae_acceleration_bins(
         gamma_raw = float((np.median(sub) / max(vt_med_ref, 1e-6)) ** 2)
         sub_core = sub[sub <= 1.5]
         gamma_core = float((np.median(sub_core) / max(vt_core_ref, 1e-6)) ** 2) if len(sub_core) >= 10 else gamma_raw
-        # Approximate triple-corrected shift if naive median is contaminated by fraction f_tr
-        gamma_adj = gamma_core / (1.0 + 0.18 * f_tr) if f_tr > 0 else gamma_core
+
+        # Exact per-g_N-bin forward mixture fit over active (r_sky, v_tilde) cells
+        c_bin, _, _ = np.histogram2d(r_vals[m], sub, bins=[r_edges, vt_edges])
+        active_b = np.where(c_bin.sum(axis=1) > 0)[0]
+
+        def _bin_nll(g_eff: float, f_tr: float, b_list: np.ndarray = active_b, c_m: np.ndarray = c_bin) -> float:
+            s_g = math.sqrt(g_eff)
+            ll_val = 0.0
+            for b in b_list:
+                cdf = np.concatenate([[0.0], np.cumsum(newt_ge_conv[b])])
+                p_wb = np.maximum(np.diff(np.interp(vt_edges / s_g, vt_edges, cdf, left=0.0, right=1.0)), 1e-10)
+                p_wb /= p_wb.sum()
+                w_ch = float(np.clip(f_ch_use * (r_centers[b] / 10.0) ** 1.5, 0.0, 0.40))
+                w_tr = f_tr * (1.0 - w_ch)
+                w_wb = max(1.0 - w_ch - w_tr, 0.0)
+                row_p = np.maximum(w_wb * p_wb + w_tr * trip_conv[b] + w_ch * chance_pdf[b], 1e-10)
+                row_p /= row_p.sum()
+                ll_val += float(np.sum(c_m[b] * np.log(row_p)))
+            return -ll_val
+
+        ft_bounds = (
+            (max(0.0, float(f_triple_assumed) - 0.12), min(0.55, float(f_triple_assumed) + 0.12))
+            if f_triple_assumed is not None
+            else (0.0, 0.55)
+        )
+        prof_g = np.zeros_like(g_grid)
+        ft_at_g = np.zeros_like(g_grid)
+        for gi, gv in enumerate(g_grid):
+            r1 = minimize_scalar(
+                lambda ft_v, gv_f=float(gv): _bin_nll(gv_f, float(ft_v)),
+                bounds=ft_bounds,
+                method="bounded",
+            )
+            prof_g[gi] = -float(r1.fun)
+            ft_at_g[gi] = float(r1.x)
+        g_mix_b, g_ep_b, g_em_b = _sigma_from_profile(g_grid, prof_g)
+        ft_best_b = float(ft_at_g[int(np.argmax(prof_g))])
 
         boot = []
         for _ in range(150):
@@ -450,32 +572,68 @@ def fit_chae_acceleration_bins(
                 "gamma_g_raw": gamma_raw,
                 "gamma_g_err": float(np.std(boot)),
                 "gamma_g_core_truncated": gamma_core,
-                "gamma_g_triple_adjusted": float(gamma_adj),
+                "gamma_g_mixture": g_mix_b,
+                "gamma_g_mixture_err_plus": g_ep_b,
+                "gamma_g_mixture_err_minus": g_em_b,
+                "f_triple_bin_fit": ft_best_b,
             }
         )
 
-    # 3D dual-RV subsample Gamma = log10(v_3d / v_3d_N_median)
+    # 3D dual-RV subsample Gamma = log10(v_3d / v_3d_N_noise_matched_median)
     rv_mask = pairs["dual_rv_3d"].fillna(False).to_numpy(dtype=bool)
-    gamma_3d_rows: List[Dict[str, Any]] = []
-    if rv_mask.sum() >= 10:
-        vt3 = pairs.loc[rv_mask, "v_tilde_3d"].to_numpy(dtype=float)
-        lgn3 = log_gn[rv_mask]
-        hi3 = (lgn3 >= -9.0) & (lgn3 <= -7.5)
-        ref3 = float(np.median(vt3[hi3])) if hi3.sum() >= 5 else 0.90
+    gold_cap = float(config.get("dual_rv_sigma_gold_kms", 0.20))
+    sdrv_col = (
+        pairs["sigma_drv_kms"].to_numpy(dtype=float)
+        if "sigma_drv_kms" in pairs.columns
+        else np.full(len(pairs), 99.0, dtype=float)
+    )
+    gold_mask = rv_mask & np.isfinite(sdrv_col) & (sdrv_col <= gold_cap)
+
+    def _run_3d_subset(sub_mask: np.ndarray) -> List[Dict[str, Any]]:
+        out_3d: List[Dict[str, Any]] = []
+        if sub_mask.sum() < 5:
+            return out_3d
+        vt3 = pairs.loc[sub_mask, "v_tilde_3d"].to_numpy(dtype=float)
+        lgn3 = log_gn[sub_mask]
+        ss3 = svt[sub_mask]
+        vc3 = pairs.loc[sub_mask, "v_circ_kms"].to_numpy(dtype=float)
+        sz3 = sdrv_col[sub_mask] / np.maximum(vc3, 1e-4)
         for label, lo, hi in bins_spec:
             m3 = (lgn3 >= lo) & (lgn3 < hi)
             if m3.sum() >= 5:
-                vals = np.log10(np.maximum(vt3[m3] / ref3, 1e-4))
-                gamma_3d_rows.append(
+                med_mc_all, med_mc_clip = _mc_newton_3d_medians(ss3[m3], sz3[m3], ge_use, rng)
+                vals_all = np.log10(np.maximum(vt3[m3] / max(med_mc_all, 1e-6), 1e-4))
+                clip_m = m3 & (vt3 <= 2.0)
+                if clip_m.sum() >= 5:
+                    vals_clip = np.log10(np.maximum(vt3[clip_m] / max(med_mc_clip, 1e-6), 1e-4))
+                    gamma_clip = float(np.median(vals_clip))
+                    n_clip = int(clip_m.sum())
+                else:
+                    gamma_clip = float("nan")
+                    n_clip = int(clip_m.sum())
+                out_3d.append(
                     {
                         "bin": label,
                         "n_3d": int(m3.sum()),
-                        "Gamma_3d_median": float(np.median(vals)),
-                        "Gamma_3d_err": float(np.std(vals) / math.sqrt(len(vals))),
+                        "n_3d_clipped_vt2": n_clip,
+                        "mc_ref_vtilde_3d_median": med_mc_all,
+                        "Gamma_3d_noise_matched": float(np.median(vals_all)),
+                        "Gamma_3d_clipped_vt2": gamma_clip,
+                        "Gamma_3d_err": float(1.253 * np.std(vals_all) / math.sqrt(len(vals_all))),
                     }
                 )
+        return out_3d
 
-    return {"bins_2d": rows, "bins_3d_dual_rv": gamma_3d_rows, "n_dual_rv_3d": int(rv_mask.sum())}
+    gamma_3d_rows = _run_3d_subset(rv_mask)
+    gamma_3d_gold_rows = _run_3d_subset(gold_mask)
+
+    return {
+        "bins_2d": rows,
+        "bins_3d_dual_rv": gamma_3d_rows,
+        "bins_3d_dual_rv_gold": gamma_3d_gold_rows,
+        "n_dual_rv_3d": int(rv_mask.sum()),
+        "n_dual_rv_3d_gold": int(gold_mask.sum()),
+    }
 
 
 def scan_mass_binned_onset(

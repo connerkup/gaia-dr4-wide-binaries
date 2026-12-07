@@ -9,10 +9,13 @@
     "after_parallax_snr_20": 27543,
     "after_ruwe": 16192,
     "after_aen_vis_ipd_nss": 15415,
+    "after_dr4_source_flags": 15415,
+    "after_dr4_nss_internal": 15415,
+    "after_dr4_nss_partner_triple": 15415,
     "after_main_sequence_cmd": 11967,
     "final_clean_pairs": 8601
   },
   "n_shifted_sky_chance_pairs": 32,
   "chance_rate_estimated_pct": 0.1860248808278107,
-  "n_dual_rv_3d": 0
+  "n_dual_rv_3d": 182
 }

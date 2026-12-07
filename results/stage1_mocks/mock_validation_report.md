@@ -2,15 +2,15 @@
 
 All gates passed: `True`
 
-- DR3 undetected triple survival fraction (all): `0.593`
-- DR3 undetected triple median inner photocenter kick: `0.420 km/s`
+- DR3 undetected triple survival fraction (all): `0.596`
+- DR3 undetected triple median inner photocenter kick: `0.416 km/s`
 
 | Scenario | Truth `alpha` | Fit `alpha_grav` | `z_truth` | `gamma_naive` | `gamma_trunc` | `gamma_mix` | `f_trip_fit` |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| newton_clean | 0.000 | +0.013 (+0.013/-0.008) | +1.54 | 1.016 | 1.016 | 1.005 | 0.000 |
-| newton_contaminated | 0.000 | +0.038 (+0.045/-0.052) | +0.72 | 1.220 | 0.977 | 0.990 | 0.241 |
-| qumond_fast_contaminated | 0.069 | +0.075 (+0.046/-0.038) | +0.16 | 1.181 | 1.014 | 1.020 | 0.197 |
-| mond_simple_contaminated | 1.000 | +0.950 (+0.096/-0.059) | -0.52 | 1.594 | 1.315 | 1.312 | 0.210 |
+| newton_clean | 0.000 | +0.013 (+0.013/-0.008) | +1.55 | 1.016 | 1.016 | 1.005 | 0.000 |
+| newton_contaminated | 0.000 | +0.013 (+0.047/-0.060) | +0.21 | 1.220 | 0.977 | 0.982 | 0.250 |
+| qumond_fast_contaminated | 0.069 | +0.075 (+0.037/-0.049) | +0.12 | 1.181 | 1.014 | 1.020 | 0.200 |
+| mond_simple_contaminated | 1.000 | +0.950 (+0.049/-0.061) | -1.01 | 1.594 | 1.315 | 1.312 | 0.213 |
 
 ## Gates
 

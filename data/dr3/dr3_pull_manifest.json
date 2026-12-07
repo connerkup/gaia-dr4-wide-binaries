@@ -1,6 +1,6 @@
 {
   "release": "Gaia DR3",
-  "pulled_utc": "2026-12-06T19:55:09.092291+00:00",
+  "pulled_utc": "2026-12-07T05:02:43.265985+00:00",
   "total_rows": 1458103,
   "parquet_sha256": "f71946d559791ee209cfd6c522319338a4cf45eda101e6b0e79e40ed17f410eb",
   "slices": [

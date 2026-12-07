@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from wb_gravity.gravity_models import build_template_bank
-from wb_gravity.triples import simulate_triple_population
+from wb_gravity.triples import load_or_build_triple_pdf
 from wb_gravity.validation import run_mock_suite
 
 matplotlib.use("Agg")
@@ -22,17 +22,16 @@ def main() -> int:
     tmpl_cache = ROOT / "results" / "templates" / "templates_v1_ge.npz"
     templates = build_template_bank(config, cache_path=tmpl_cache)
 
-    rng = np.random.default_rng(int(config["seed"]) + 99)
     r_edges = np.asarray(templates["r_edges_kau"], dtype=float)
     vt_edges = np.asarray(templates["vt_edges"], dtype=float)
-    triple_pdf, trip_diag = simulate_triple_population(
-        60000,
+    triple_pdf, trip_diag = load_or_build_triple_pdf(
+        ROOT / "results" / "templates" / "triple_pdf_dr3.npz",
+        config,
         r_edges,
         vt_edges,
-        rng,
-        t_obs_months=float(config["t_obs_months_dr3"]),
-        ruwe_max=float(config["ruwe_max"]),
-        a_slope=float(config.get("semi_major_axis_slope", -1.6)),
+        dr4_mode=False,
+        n_triples=250_000,
+        seed_offset=199,
     )
 
     report = run_mock_suite(templates, triple_pdf, config)
@@ -112,6 +111,7 @@ def main() -> int:
     for m, col, lbl in [
         ("newton", "#222222", "Newtonian GR"),
         ("qumond_fast", "#1b9e77", "Fast-Return QUMOND (a*=8.45e-11)"),
+        ("mond_standard", "#e7298a", "Standard n=2 QUMOND (a0=1.2e-10)"),
         ("mond_simple", "#d95f02", "Simple MOND (a0=1.2e-10)"),
         ("mond_mls", "#7570b3", "MLS MOND (a0=1.2e-10)"),
     ]:

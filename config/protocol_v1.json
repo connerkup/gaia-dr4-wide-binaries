@@ -2,6 +2,8 @@
   "protocol_version": "v1",
   "download_distance_max_pc": 250.0,
   "distance_max_pc": 200.0,
+  "co_primary_distances_pc": [200.0, 250.0],
+  "primary_scoring_distance_pc": 200.0,
   "distance_ablations_pc": [250.0, 150.0],
   "parallax_snr_min": 20.0,
   "parallax_snr_extended": 10.0,
@@ -21,8 +23,11 @@
   "v_tilde_max_trunc": 1.5,
   "sigma_v_max_kms": 0.10,
   "sigma_v_over_vc_max": 0.06,
-  "dual_rv_sigma_max_kms": 0.15,
+  "dual_rv_sigma_max_kms": 0.30,
+  "dual_rv_sigma_gold_kms": 0.20,
+  "rv_renormalised_gof_max": 5.0,
   "semi_major_axis_slope": -1.6,
+  "gamma_e_max": 2.4,
   "galactic_efe": {
     "g_e_over_a0": 1.785,
     "a0_m_s2": 1.2e-10,
@@ -35,17 +40,34 @@
       "v_boost_delta": 0.0
     },
     "mond_simple": {
-      "label": "Simple-function QUMOND/AQUAL",
+      "label": "Simple-function QUMOND",
       "a_m_s2": 1.2e-10,
       "v_boost_delta": 0.1928
     },
+    "mond_simple_aqual": {
+      "label": "Simple-function AQUAL",
+      "a_m_s2": 1.2e-10,
+      "formulation": "aqual",
+      "v_boost_delta": 0.1856
+    },
     "mond_mls": {
-      "label": "MLS QUMOND/AQUAL",
+      "label": "MLS QUMOND",
       "a_m_s2": 1.2e-10,
       "v_boost_delta": 0.145
     },
+    "mond_mls_aqual": {
+      "label": "MLS AQUAL",
+      "a_m_s2": 1.2e-10,
+      "formulation": "aqual",
+      "v_boost_delta": 0.138
+    },
+    "mond_standard": {
+      "label": "Standard n=2 QUMOND",
+      "a_m_s2": 1.2e-10,
+      "v_boost_delta": 0.119
+    },
     "qumond_fast": {
-      "label": "Fast-return Pythagorean QUMOND",
+      "label": "Fast-return phenomenological QUMOND",
       "a_m_s2": 8.4521e-11,
       "v_boost_delta": 0.0133
     }

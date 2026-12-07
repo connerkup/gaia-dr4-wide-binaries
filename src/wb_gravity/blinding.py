@@ -20,6 +20,9 @@ def compute_code_manifest(root: Path) -> Dict[str, Any]:
     """Compute sorted SHA-256 checksums for all pipeline source and config files."""
     files: Dict[str, str] = {}
     targets = sorted((root / "src" / "wb_gravity").rglob("*.py"))
+    scripts_dir = root / "scripts"
+    if scripts_dir.is_dir():
+        targets.extend(sorted(scripts_dir.glob("*.py")))
     cfg = root / "config" / "protocol_v1.json"
     if cfg.is_file():
         targets.append(cfg)

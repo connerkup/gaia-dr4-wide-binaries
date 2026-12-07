@@ -2,13 +2,19 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
 
 from wb_gravity.blinding import BlindingViolationError, assert_dr4_unblinded, write_freeze_lock
-from wb_gravity.estimators import fit_banik_2d_likelihood, fit_boufourou_estimators
+from wb_gravity.estimators import (
+    fit_banik_2d_likelihood,
+    fit_boufourou_estimators,
+    fit_chae_acceleration_bins,
+)
 from wb_gravity.gravity_models import sample_newtonian_orbits
 from wb_gravity.triples import simulate_triple_population
 from wb_gravity.validation import generate_synthetic_catalog
@@ -18,9 +24,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_blinding_guard_blocks_before_lock_and_detects_tampering(tmp_path: Path) -> None:
     (tmp_path / "src" / "wb_gravity").mkdir(parents=True)
+    (tmp_path / "scripts").mkdir()
     (tmp_path / "config").mkdir()
     mod = tmp_path / "src" / "wb_gravity" / "dummy.py"
     mod.write_text("x = 1\n", encoding="utf-8")
+    scr = tmp_path / "scripts" / "06_run_dr4_analysis.py"
+    scr.write_text("y = 1\n", encoding="utf-8")
     (tmp_path / "config" / "protocol_v1.json").write_text("{}\n", encoding="utf-8")
 
     with pytest.raises(BlindingViolationError):
@@ -30,11 +39,22 @@ def test_blinding_guard_blocks_before_lock_and_detects_tampering(tmp_path: Path)
 
     write_freeze_lock(tmp_path)
     recorded = assert_dr4_unblinded(tmp_path, unblind_flag=True)
-    assert "root_sha256" in recorded
+    assert "scripts/06_run_dr4_analysis.py" in recorded["files"]
 
-    mod.write_text("x = 2\n", encoding="utf-8")
+    scr.write_text("y = 2\n", encoding="utf-8")
     with pytest.raises(BlindingViolationError):
         assert_dr4_unblinded(tmp_path, unblind_flag=True)
+
+
+def test_stage2_analysis_script_fails_closed_before_freeze() -> None:
+    proc = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "06_run_dr4_analysis.py")],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode != 0
+    assert "BlindingViolationError" in proc.stderr or "locked" in proc.stderr.lower()
 
 
 def test_triple_baseline_reduces_survival_in_dr4_mode() -> None:
@@ -78,6 +98,10 @@ def test_estimator_smoke_newton_recovery() -> None:
     df = generate_synthetic_catalog(6000, "newton", 0.20, 0.02, config, seed=909)
     fit = fit_banik_2d_likelihood(df, templates, trip_pdf, None, config, gravity_model="mond_simple")
     bf = fit_boufourou_estimators(df, templates, trip_pdf, None, config, n_bootstrap=30)
+    ch = fit_chae_acceleration_bins(df, templates, trip_pdf, config, f_triple_assumed=fit["nuisance_mle"]["f_triple"])
 
     assert abs(fit["alpha_grav"]) < 0.15
+    assert fit["deviance_per_cell"] > 0.0
     assert abs(bf["gamma_mixture"] - 1.0) < 0.08
+    hi_bin = [b for b in ch["bins_2d"] if b["bin"] == "high_accel_ctrl"][0]
+    assert abs(hi_bin["gamma_g_mixture"] - 1.0) < 0.08

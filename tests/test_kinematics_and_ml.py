@@ -8,8 +8,10 @@ from wb_gravity.catalog import (
     K_KMS_PER_MASYR_KPC,
     compute_relative_kinematics,
     estimate_masses,
+    find_wide_binaries,
     great_circle_sep_rad,
     icrs_to_galactic,
+    summarize_dr3_to_dr4_longitudinal,
 )
 
 
@@ -78,3 +80,91 @@ def test_perspective_correction_machine_null_at_seam_and_high_dec() -> None:
 
     assert np.all(res_corr["v_sky_kms"] < 1e-12)
     assert np.all(res_raw["v_sky_kms"] > 0.1)
+
+
+def _synth_pair_stars() -> tuple[pd.DataFrame, dict]:
+    """Create 4 clean identical solar-type pairs at ~50 pc plus DR4 flags/NSS test IDs."""
+    plx = 20.0  # 50 pc
+    cfg = {
+        "distance_max_pc": 200.0,
+        "abs_b_min_deg": 15.0,
+        "g_mag_max": 17.0,
+        "r_sky_kau_range": [0.5, 30.0],
+        "parallax_snr_min": 20.0,
+        "ruwe_max": 1.2,
+        "aen_max_mas": 1.0,
+        "vis_periods_min": 8,
+        "ipd_multi_peak_max": 2,
+        "delta_mg_ms_max": 0.8,
+        "bp_rp_excess_filter": True,
+        "sigma_v_max_kms": 0.10,
+        "sigma_v_over_vc_max": 0.06,
+        "v_tilde_max_fit": 5.0,
+        "dual_rv_sigma_max_kms": 0.30,
+    }
+    rows = []
+    # Pair centers separated by > 10 deg on high Galactic latitude sky
+    centers = [(190.0, 45.0), (205.0, 50.0), (220.0, 55.0), (235.0, 60.0)]
+    for k, (ra0, dec0) in enumerate(centers):
+        # 2000 AU at 50 pc = 40 arcsec = 0.01111 deg
+        sep_deg = (2000.0 / 50.0) / 3600.0
+        for s_off, sid_off, dpm in ((0.0, 1, 0.0), (sep_deg / np.cos(np.deg2rad(dec0)), 2, 0.15)):
+            rows.append(
+                {
+                    "source_id": 1000 * (k + 1) + sid_off,
+                    "ra": ra0 + s_off,
+                    "dec": dec0,
+                    "ra_error": 0.02,
+                    "dec_error": 0.02,
+                    "parallax": plx,
+                    "parallax_error": 0.02,
+                    "parallax_over_error": 1000.0,
+                    "pmra": 10.0 + dpm,
+                    "pmra_error": 0.02,
+                    "pmdec": -5.0,
+                    "pmdec_error": 0.02,
+                    "pmra_pmdec_corr": 0.0,
+                    "phot_g_mean_mag": 8.17,
+                    "phot_bp_mean_mag": 8.6,
+                    "phot_rp_mean_mag": 7.78,
+                    "bp_rp": 0.82,
+                    "phot_bp_rp_excess_factor": 1.18,
+                    "ruwe": 1.0,
+                    "astrometric_excess_noise": 0.0,
+                    "ipd_frac_multi_peak": 0,
+                    "radial_velocity": -12.0,
+                    "radial_velocity_error": 0.15,
+                    "visibility_periods_used": 16,
+                    "unreliable_astrometry": (k == 3 and sid_off == 2),
+                    "blended": False,
+                    "rv_assumed_sb2": False,
+                    "tentative_parallax_bias": False,
+                }
+            )
+    return pd.DataFrame(rows), cfg
+
+
+def test_dr4_partner_aware_nss_veto_and_longitudinal_audit() -> None:
+    stars, cfg = _synth_pair_stars()
+    # Pair 1 (1001,1002): mutual link in resolved_pair -> KEEP (binary, not triple)
+    # Pair 2 (2001,2002): internal companion on 2001 -> VETO
+    # Pair 3 (3001,3002): 3001 linked to third star 9999 -> VETO
+    # Pair 4 (4001,4002): unreliable_astrometry=True on 4002 -> VETO
+    vetoes = {
+        "internal_ids": {2001},
+        "resolved_links": {1001: {1002}, 1002: {1001}, 3001: {3002, 9999}},
+        "multiplicity_links": {},
+    }
+    clean, cf = find_wide_binaries(stars, cfg, dr4_nss_vetoes=vetoes, apply_dr4_source_flags=True)
+    assert len(clean) == 1
+    assert int(clean["source_id_1"].iloc[0]) == 1001
+    assert cf["after_dr4_source_flags"] == 3
+    assert cf["after_dr4_nss_internal"] == 2
+    assert cf["after_dr4_nss_partner_triple"] == 1
+
+    # Longitudinal DR3 -> DR4 cross-match across all 4 pairs treated as DR3 "clean" input
+    dr3_all, _ = find_wide_binaries(stars, cfg, dr4_nss_vetoes=None, apply_dr4_source_flags=False)
+    summary, matched = summarize_dr3_to_dr4_longitudinal(dr3_all, stars, vetoes, cfg)
+    assert summary["n_matched_in_dr4"] == 4
+    assert matched["flagged_any"].sum() == 3
+    assert summary["strata"][0]["n_surviving_clean"] == 1

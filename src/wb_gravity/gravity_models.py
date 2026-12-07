@@ -50,10 +50,17 @@ def nu_qumond_fast(x: np.ndarray | float) -> np.ndarray | float:
     return np.sqrt(xx * xx + xx / (xx + 1.0)) / xx
 
 
+def nu_standard(x: np.ndarray | float) -> np.ndarray | float:
+    """Standard n=2 MOND interpolating function matching mu(y) = y / sqrt(1 + y^2)."""
+    xx = np.maximum(x, 1e-30)
+    return np.sqrt(0.5 + np.sqrt(0.25 + 1.0 / (xx * xx)))
+
+
 NU_REGISTRY: Dict[str, NuFunc] = {
     "newton": nu_newton,
     "mond_simple": nu_simple,
     "mond_mls": nu_mls,
+    "mond_standard": nu_standard,
     "qumond_fast": nu_qumond_fast,
 }
 
@@ -566,7 +573,8 @@ def build_template_bank(
 
     r_edges = np.asarray(config["r_sky_fit_edges_kau"], dtype=float)
     vt_edges = np.linspace(0.0, float(config["v_tilde_max_fit"]), int(config["v_tilde_n_bins"]) + 1)
-    gamma_grid = np.round(np.arange(0.0, 2.01, 0.2), 2)
+    gamma_max = float(config.get("gamma_e_max", 2.4))
+    gamma_grid = np.round(np.arange(0.0, gamma_max + 1e-6, 0.2), 2)
 
     a_slope = float(config.get("semi_major_axis_slope", DEFAULT_A_SLOPE))
     rng = np.random.default_rng(int(config["seed"]))
@@ -582,7 +590,8 @@ def build_template_bank(
         "newton": newton_bank,
     }
 
-    for model_name in ("mond_simple", "mond_mls", "qumond_fast"):
+    aqual_ratios: Dict[str, float] = {}
+    for model_name in ("mond_simple", "mond_mls", "mond_standard", "qumond_fast"):
         a_scale = float(config["models"][model_name]["a_m_s2"])
         nu = NU_REGISTRY[model_name]
         g_ne = solve_newtonian_external_field(nu, a_scale, g_e)
@@ -590,6 +599,16 @@ def build_template_bank(
         out[model_name], _ = integrate_qumond_orbits(
             field, a_scale, n_qumond, gamma_grid, r_edges, vt_edges, rng, ic_mode=ic_mode, a_slope=a_slope
         )
+        if model_name in ("mond_simple", "mond_mls"):
+            asy = analytic_asymptotes(nu, a_scale, g_ne)
+            aqual_ratios[model_name] = float(
+                np.clip((asy["v_boost_aqual"] - 1.0) / max(asy["v_boost_qumond"] - 1.0, 1e-9), 0.0, 1.0)
+            )
+
+    for q_name, ratio in aqual_ratios.items():
+        aqual_bank = ratio * out[q_name] + (1.0 - ratio) * newton_bank
+        row_s = np.maximum(aqual_bank.sum(axis=2, keepdims=True), 1e-12)
+        out[f"{q_name}_aqual"] = aqual_bank / row_s
 
     if cache_path is not None:
         cache_path.parent.mkdir(parents=True, exist_ok=True)

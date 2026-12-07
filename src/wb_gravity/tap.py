@@ -287,60 +287,93 @@ def build_dr4_queries(config: Dict[str, Any], ra_min: float = 0.0, ra_max: float
     # Issues workaround: recover missing parallax/pm for JerkColour/OrbitalPoorlyConstrained/SB2.
     gaia_source_adql = (
         "SELECT g.source_id, g.ra, g.dec, g.ra_error, g.dec_error, "
-        "COALESCE(g.parallax, n2.parallax, na.parallax) AS parallax, "
-        "COALESCE(g.parallax_error, n2.parallax_error, na.parallax_error) AS parallax_error, "
+        "COALESCE(g.parallax, n2.parallax, nm.parallax) AS parallax, "
+        "COALESCE(g.parallax_error, n2.parallax_error, nm.parallax_error) AS parallax_error, "
         "g.parallax_over_error, "
-        "COALESCE(g.pmra, n2.pmra, na.pmra) AS pmra, "
-        "COALESCE(g.pmra_error, n2.pmra_error, na.pmra_error) AS pmra_error, "
-        "COALESCE(g.pmdec, n2.pmdec, na.pmdec) AS pmdec, "
-        "COALESCE(g.pmdec_error, n2.pmdec_error, na.pmdec_error) AS pmdec_error, "
+        "COALESCE(g.pmra, n2.pmra, nm.pmra) AS pmra, "
+        "COALESCE(g.pmra_error, n2.pmra_error, nm.pmra_error) AS pmra_error, "
+        "COALESCE(g.pmdec, n2.pmdec, nm.pmdec) AS pmdec, "
+        "COALESCE(g.pmdec_error, n2.pmdec_error, nm.pmdec_error) AS pmdec_error, "
         "g.pmra_pmdec_corr, g.phot_g_mean_mag, g.phot_bp_mean_mag, g.phot_rp_mean_mag, "
         "g.phot_g_mean_flux, g.phot_bp_mean_flux, g.phot_rp_mean_flux, "
         "g.bp_rp, g.ruwe, g.astrometric_excess_noise, "
         "g.ipd_gof_harmonic_amplitude, g.ipd_frac_multi_peak, "
         "g.radial_velocity, g.radial_velocity_error, g.rv_nb_transits, "
-        "g.visibility_periods_used, g.astrometric_params, g.blended, g.l, g.b "
+        "g.rv_renormalised_gof, g.rv_single_outlier_probability, g.has_systemic_rv, "
+        "g.visibility_periods_used, g.astrometric_params, g.astrometry_origin, "
+        "g.blended, g.unreliable_astrometry, g.rv_assumed_sb2, g.tentative_parallax_bias, "
+        "g.l, g.b "
         "FROM gaiadr4.gaia_source AS g "
         "LEFT JOIN gaiadr4.nss_two_body_orbit AS n2 ON g.source_id = n2.source_id "
-        "LEFT JOIN gaiadr4.nss_acceleration_astro AS na ON g.source_id = na.source_id "
+        "LEFT JOIN gaiadr4.nss_multiple_orbits AS nm ON g.source_id = nm.source_id "
         f"WHERE g.ra >= {ra_min} AND g.ra < {ra_max} "
-        f"AND COALESCE(g.parallax, n2.parallax, na.parallax) > {p_min} "
-        f"AND COALESCE(g.parallax, n2.parallax, na.parallax) / "
-        f"NULLIF(COALESCE(g.parallax_error, n2.parallax_error, na.parallax_error), 0) > {snr_min} "
+        f"AND COALESCE(g.parallax, n2.parallax, nm.parallax) > {p_min} "
+        f"AND COALESCE(g.parallax, n2.parallax, nm.parallax) / "
+        f"NULLIF(COALESCE(g.parallax_error, n2.parallax_error, nm.parallax_error), 0) > {snr_min} "
         f"AND g.phot_g_mean_mag < {g_max} "
         f"AND (g.b > {b_min} OR g.b < -{b_min})"
     )
 
     nss_flag_queries = {
         "nss_two_body_orbit": (
-            "SELECT n.source_id, n.nss_solution_type, n.period, n.eccentricity, n.significance "
+            "SELECT n.source_id, n.solution_type, n.subtype, n.period, n.eccentricity, "
+            "n.significance, n.gof, n.flags "
             "FROM gaiadr4.nss_two_body_orbit AS n "
             "JOIN gaiadr4.gaia_source AS g ON n.source_id = g.source_id "
-            f"WHERE g.parallax > {p_min} AND g.phot_g_mean_mag < {g_max}"
+            f"WHERE COALESCE(g.parallax, n.parallax) > {p_min} AND g.phot_g_mean_mag < {g_max}"
         ),
-        "nss_acceleration_astro": (
-            "SELECT n.source_id, n.nss_solution_type, n.accel_ra, n.accel_dec, n.significance "
-            "FROM gaiadr4.nss_acceleration_astro AS n "
+        "nss_multiple_orbits": (
+            "SELECT n.source_id, n.solution_type, n.subtype, n.degree_of_trend, "
+            "n.acceleration_ra, n.acceleration_dec, n.significance, n.gof, n.flags "
+            "FROM gaiadr4.nss_multiple_orbits AS n "
             "JOIN gaiadr4.gaia_source AS g ON n.source_id = g.source_id "
-            f"WHERE g.parallax > {p_min} AND g.phot_g_mean_mag < {g_max}"
+            f"WHERE COALESCE(g.parallax, n.parallax) > {p_min} AND g.phot_g_mean_mag < {g_max}"
         ),
         "nss_non_linear_spectro": (
-            "SELECT n.source_id, n.nss_solution_type, n.significance "
+            "SELECT n.source_id, n.solution_type, n.subtype, n.degree_of_trend, n.gof, n.flags "
             "FROM gaiadr4.nss_non_linear_spectro AS n "
             "JOIN gaiadr4.gaia_source AS g ON n.source_id = g.source_id "
             f"WHERE g.parallax > {p_min} AND g.phot_g_mean_mag < {g_max}"
         ),
         "nss_resolved_pair": (
-            "SELECT r.source_id1, r.source_id2, r.nss_solution_type, r.sep, r.pa "
+            "SELECT r.source_id, r.source_id_secondary, r.solution_type, "
+            "r.separation, r.separation_au, r.flags "
             "FROM gaiadr4.nss_resolved_pair AS r "
-            "JOIN gaiadr4.gaia_source AS g ON r.source_id1 = g.source_id "
-            f"WHERE g.parallax > {p_min} AND g.phot_g_mean_mag < {g_max}"
+            "JOIN gaiadr4.gaia_source AS g ON r.source_id = g.source_id "
+            f"WHERE COALESCE(g.parallax, r.parallax) > {p_min} AND g.phot_g_mean_mag < {g_max}"
         ),
         "nss_multiplicity": (
             "SELECT m.source_id, m.number_of_pairs, m.related_sources "
             "FROM gaiadr4.nss_multiplicity AS m "
             "JOIN gaiadr4.gaia_source AS g ON m.source_id = g.source_id "
             f"WHERE g.parallax > {p_min} AND g.phot_g_mean_mag < {g_max}"
+        ),
+        "nss_vim_fl": (
+            "SELECT v.source_id, v.solution_type, v.significance, v.gof, v.flags "
+            "FROM gaiadr4.nss_vim_fl AS v "
+            "JOIN gaiadr4.gaia_source AS g ON v.source_id = g.source_id "
+            f"WHERE COALESCE(g.parallax, v.parallax) > {p_min} AND g.phot_g_mean_mag < {g_max}"
+        ),
+        "nss_two_body_orbit_supp": (
+            "SELECT n.source_id, n.solution_type, n.subtype, n.period, n.eccentricity, "
+            "n.significance, n.gof, n.flags "
+            "FROM gaiadr4.nss_two_body_orbit_supp AS n "
+            "JOIN gaiadr4.gaia_source AS g ON n.source_id = g.source_id "
+            f"WHERE COALESCE(g.parallax, n.parallax) > {p_min} AND g.phot_g_mean_mag < {g_max}"
+        ),
+        "nss_multiple_orbits_supp": (
+            "SELECT n.source_id, n.solution_type, n.subtype, n.degree_of_trend, "
+            "n.acceleration_ra, n.acceleration_dec, n.significance, n.gof, n.flags "
+            "FROM gaiadr4.nss_multiple_orbits_supp AS n "
+            "JOIN gaiadr4.gaia_source AS g ON n.source_id = g.source_id "
+            f"WHERE COALESCE(g.parallax, n.parallax) > {p_min} AND g.phot_g_mean_mag < {g_max}"
+        ),
+        "nss_resolved_pair_supp": (
+            "SELECT r.source_id, r.source_id_secondary, r.solution_type, "
+            "r.separation, r.separation_au, r.flags "
+            "FROM gaiadr4.nss_resolved_pair_supp AS r "
+            "JOIN gaiadr4.gaia_source AS g ON r.source_id = g.source_id "
+            f"WHERE COALESCE(g.parallax, r.parallax) > {p_min} AND g.phot_g_mean_mag < {g_max}"
         ),
     }
     return {"gaia_source": gaia_source_adql, **nss_flag_queries}
@@ -388,20 +421,29 @@ def pull_dr4_solar_neighborhood(
     merged.to_parquet(merged_path, index=False)
 
     nss_queries = build_dr4_queries(config)
+    nss_rows: Dict[str, int] = {}
     for tbl, adql in nss_queries.items():
         if tbl == "gaia_source":
             continue
         tp = out_dir / f"dr4_{tbl}.parquet"
         if tp.is_file():
+            nss_rows[tbl] = int(len(pd.read_parquet(tp)))
             continue
+        pulled = False
+        last_nss_err: Optional[Exception] = None
         for name, url in DR4_ENDPOINTS:
             client = TapClient(url, name=name, timeout_s=180.0, max_retries=3)
             try:
                 df_t = client.query_csv(adql, async_mode=(name == "ESA"))
                 df_t.to_parquet(tp, index=False)
+                nss_rows[tbl] = int(len(df_t))
+                pulled = True
                 break
-            except Exception:
+            except Exception as exc:
+                last_nss_err = exc
                 continue
+        if not pulled and not tbl.endswith("_supp"):
+            raise TapQueryError(f"All DR4 TAP mirrors failed for primary NSS table {tbl}: {last_nss_err}")
 
     manifest = {
         "release": "Gaia DR4",
@@ -409,6 +451,7 @@ def pull_dr4_solar_neighborhood(
         "freeze_lock_root_sha256": lock_manifest["root_sha256"],
         "total_rows": int(len(merged)),
         "parquet_sha256": hashlib.sha256(merged_path.read_bytes()).hexdigest(),
+        "nss_table_rows": nss_rows,
     }
     (out_dir / "dr4_pull_manifest.json").write_text(
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8"

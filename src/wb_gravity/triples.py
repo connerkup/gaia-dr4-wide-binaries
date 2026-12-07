@@ -1,7 +1,9 @@
 """Generative hierarchical-triple photocenter kinematics and Gaia detectability model."""
 from __future__ import annotations
 
-from typing import Any, Dict, Tuple
+import json
+from pathlib import Path
+from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
 
@@ -195,4 +197,37 @@ def simulate_triple_population(
         if in_window.any()
         else 0.0,
     }
+    return pdf, diag
+
+
+def load_or_build_triple_pdf(
+    cache_path: Optional[Path],
+    config: Dict[str, Any],
+    r_edges: np.ndarray,
+    vt_edges: np.ndarray,
+    dr4_mode: bool = False,
+    n_triples: int = 250_000,
+    seed_offset: int = 199,
+) -> Tuple[np.ndarray, Dict[str, Any]]:
+    """Load cached triple PDF or simulate and persist a high-resolution (250k) triple population."""
+    if cache_path is not None and cache_path.is_file():
+        data = np.load(cache_path, allow_pickle=False)
+        diag = json.loads(str(data["diag_json"].item()))
+        return np.asarray(data["pdf"], dtype=float), diag
+
+    rng = np.random.default_rng(int(config["seed"]) + seed_offset + (1000 if dr4_mode else 0))
+    t_obs = float(config["t_obs_months_dr4"] if dr4_mode else config["t_obs_months_dr3"])
+    pdf, diag = simulate_triple_population(
+        n_triples,
+        r_edges,
+        vt_edges,
+        rng,
+        t_obs_months=t_obs,
+        ruwe_max=float(config["ruwe_max"]),
+        dr4_nss_veto=dr4_mode,
+        a_slope=float(config.get("semi_major_axis_slope", DEFAULT_A_SLOPE)),
+    )
+    if cache_path is not None:
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(cache_path, pdf=pdf, diag_json=np.array(json.dumps(diag)))
     return pdf, diag

@@ -10,6 +10,7 @@ from wb_gravity.gravity_models import (
     nu_newton,
     nu_qumond_fast,
     nu_simple,
+    nu_standard,
     sample_newtonian_orbits,
     solve_newtonian_external_field,
 )
@@ -92,3 +93,15 @@ def test_qumond_simple_potential_gradient_and_pericenter_conservation() -> None:
     assert diag["median_rel_energy_drift"] < 1e-3
     assert diag["p95_rel_energy_drift"] < 2e-2
     assert float(q_pdf[:, vt_c > 2.0].sum()) == 0.0
+
+
+def test_nu_standard_limits_and_aqual_boost_ratio() -> None:
+    assert abs(float(nu_standard(1e6)) - 1.0) < 1e-10
+    x_deep = 1e-6
+    assert abs(float(nu_standard(x_deep)) * np.sqrt(x_deep) - 1.0) < 1e-5
+
+    a0 = 1.2e-10
+    g_ne = solve_newtonian_external_field(nu_simple, a0, 1.785 * a0)
+    asy = analytic_asymptotes(nu_simple, a0, g_ne)
+    ratio = (asy["v_boost_aqual"] - 1.0) / (asy["v_boost_qumond"] - 1.0)
+    assert 0.94 < ratio < 0.98
