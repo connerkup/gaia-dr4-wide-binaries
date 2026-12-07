@@ -94,7 +94,12 @@ class TapClient:
                     text = self._run_sync(adql)
                 if text.lstrip().startswith("<?xml") and "ERROR" in text:
                     raise TapQueryError(f"{self.name} returned VOTable error: {text[:400]}")
-                return pd.read_csv(io.StringIO(text))
+                df = pd.read_csv(io.StringIO(text))
+                if len(df) >= 2_000_000:
+                    raise TapQueryError(
+                        f"{self.name} hit MAXREC=2000000 row limit ({len(df)} rows); split query smaller"
+                    )
+                return df
             except Exception as exc:
                 last_err = exc
                 if attempt + 1 < self.max_retries:
@@ -104,7 +109,7 @@ class TapClient:
     def _run_sync(self, adql: str) -> str:
         resp = self.session.post(
             f"{self.base_url}/sync",
-            data={"REQUEST": "doQuery", "LANG": "ADQL", "FORMAT": "csv", "QUERY": adql},
+            data={"REQUEST": "doQuery", "LANG": "ADQL", "FORMAT": "csv", "MAXREC": "2000000", "QUERY": adql},
             timeout=self.timeout_s,
         )
         if resp.status_code in (429, 502, 503, 504):
@@ -115,7 +120,14 @@ class TapClient:
     def _run_async(self, adql: str) -> str:
         resp = self.session.post(
             f"{self.base_url}/async",
-            data={"REQUEST": "doQuery", "LANG": "ADQL", "FORMAT": "csv", "PHASE": "RUN", "QUERY": adql},
+            data={
+                "REQUEST": "doQuery",
+                "LANG": "ADQL",
+                "FORMAT": "csv",
+                "MAXREC": "2000000",
+                "PHASE": "RUN",
+                "QUERY": adql,
+            },
             timeout=self.timeout_s,
             allow_redirects=False,
         )
@@ -277,24 +289,17 @@ def pull_dr3_solar_neighborhood(
 
 
 def build_dr4_queries(config: Dict[str, Any], ra_min: float = 0.0, ra_max: float = 360.0) -> Dict[str, str]:
-    """Construct verified Gaia DR4 ADQL queries including Known Issues NSS astrometry joins."""
+    """Construct pure-ADQL-2.0 Gaia DR4 queries verified against ARI/ESA TAP_SCHEMA."""
     p_min = 1000.0 / float(config.get("download_distance_max_pc", config["distance_max_pc"]))
     snr_min = float(config.get("parallax_snr_extended", 10.0))
     g_max = float(config["g_mag_max"])
     b_min = float(config["abs_b_min_deg"])
 
-    # Uses exact 123-column gaiadr4.gaia_source schema verified on ARI/ESA TAP, plus ESA DR4 Known
-    # Issues workaround: recover missing parallax/pm for JerkColour/OrbitalPoorlyConstrained/SB2.
     gaia_source_adql = (
         "SELECT g.source_id, g.ra, g.dec, g.ra_error, g.dec_error, "
-        "COALESCE(g.parallax, n2.parallax, nm.parallax) AS parallax, "
-        "COALESCE(g.parallax_error, n2.parallax_error, nm.parallax_error) AS parallax_error, "
-        "g.parallax_over_error, "
-        "COALESCE(g.pmra, n2.pmra, nm.pmra) AS pmra, "
-        "COALESCE(g.pmra_error, n2.pmra_error, nm.pmra_error) AS pmra_error, "
-        "COALESCE(g.pmdec, n2.pmdec, nm.pmdec) AS pmdec, "
-        "COALESCE(g.pmdec_error, n2.pmdec_error, nm.pmdec_error) AS pmdec_error, "
-        "g.pmra_pmdec_corr, g.phot_g_mean_mag, g.phot_bp_mean_mag, g.phot_rp_mean_mag, "
+        "g.parallax, g.parallax_error, g.parallax_over_error, "
+        "g.pmra, g.pmra_error, g.pmdec, g.pmdec_error, g.pmra_pmdec_corr, "
+        "g.phot_g_mean_mag, g.phot_bp_mean_mag, g.phot_rp_mean_mag, "
         "g.phot_g_mean_flux, g.phot_bp_mean_flux, g.phot_rp_mean_flux, "
         "g.bp_rp, g.ruwe, g.astrometric_excess_noise, "
         "g.ipd_gof_harmonic_amplitude, g.ipd_frac_multi_peak, "
@@ -304,12 +309,9 @@ def build_dr4_queries(config: Dict[str, Any], ra_min: float = 0.0, ra_max: float
         "g.blended, g.unreliable_astrometry, g.rv_assumed_sb2, g.tentative_parallax_bias, "
         "g.l, g.b "
         "FROM gaiadr4.gaia_source AS g "
-        "LEFT JOIN gaiadr4.nss_two_body_orbit AS n2 ON g.source_id = n2.source_id "
-        "LEFT JOIN gaiadr4.nss_multiple_orbits AS nm ON g.source_id = nm.source_id "
         f"WHERE g.ra >= {ra_min} AND g.ra < {ra_max} "
-        f"AND COALESCE(g.parallax, n2.parallax, nm.parallax) > {p_min} "
-        f"AND COALESCE(g.parallax, n2.parallax, nm.parallax) / "
-        f"NULLIF(COALESCE(g.parallax_error, n2.parallax_error, nm.parallax_error), 0) > {snr_min} "
+        f"AND g.parallax > {p_min} "
+        f"AND g.parallax_over_error > {snr_min} "
         f"AND g.phot_g_mean_mag < {g_max} "
         f"AND (g.b > {b_min} OR g.b < -{b_min})"
     )
@@ -317,17 +319,19 @@ def build_dr4_queries(config: Dict[str, Any], ra_min: float = 0.0, ra_max: float
     nss_flag_queries = {
         "nss_two_body_orbit": (
             "SELECT n.source_id, n.solution_type, n.subtype, n.period, n.eccentricity, "
-            "n.significance, n.gof, n.flags "
+            "n.significance, n.gof, n.flags, n.parallax, n.parallax_error, "
+            "n.pmra, n.pmra_error, n.pmdec, n.pmdec_error "
             "FROM gaiadr4.nss_two_body_orbit AS n "
             "JOIN gaiadr4.gaia_source AS g ON n.source_id = g.source_id "
-            f"WHERE COALESCE(g.parallax, n.parallax) > {p_min} AND g.phot_g_mean_mag < {g_max}"
+            f"WHERE (g.parallax > {p_min} OR n.parallax > {p_min}) AND g.phot_g_mean_mag < {g_max}"
         ),
         "nss_multiple_orbits": (
             "SELECT n.source_id, n.solution_type, n.subtype, n.degree_of_trend, "
-            "n.acceleration_ra, n.acceleration_dec, n.significance, n.gof, n.flags "
+            "n.acceleration_ra, n.acceleration_dec, n.significance, n.gof, n.flags, "
+            "n.parallax, n.parallax_error, n.pmra, n.pmra_error, n.pmdec, n.pmdec_error "
             "FROM gaiadr4.nss_multiple_orbits AS n "
             "JOIN gaiadr4.gaia_source AS g ON n.source_id = g.source_id "
-            f"WHERE COALESCE(g.parallax, n.parallax) > {p_min} AND g.phot_g_mean_mag < {g_max}"
+            f"WHERE (g.parallax > {p_min} OR n.parallax > {p_min}) AND g.phot_g_mean_mag < {g_max}"
         ),
         "nss_non_linear_spectro": (
             "SELECT n.source_id, n.solution_type, n.subtype, n.degree_of_trend, n.gof, n.flags "
@@ -340,7 +344,7 @@ def build_dr4_queries(config: Dict[str, Any], ra_min: float = 0.0, ra_max: float
             "r.separation, r.separation_au, r.flags "
             "FROM gaiadr4.nss_resolved_pair AS r "
             "JOIN gaiadr4.gaia_source AS g ON r.source_id = g.source_id "
-            f"WHERE COALESCE(g.parallax, r.parallax) > {p_min} AND g.phot_g_mean_mag < {g_max}"
+            f"WHERE (g.parallax > {p_min} OR r.parallax > {p_min}) AND g.phot_g_mean_mag < {g_max}"
         ),
         "nss_multiplicity": (
             "SELECT m.source_id, m.number_of_pairs, m.related_sources "
@@ -352,28 +356,28 @@ def build_dr4_queries(config: Dict[str, Any], ra_min: float = 0.0, ra_max: float
             "SELECT v.source_id, v.solution_type, v.significance, v.gof, v.flags "
             "FROM gaiadr4.nss_vim_fl AS v "
             "JOIN gaiadr4.gaia_source AS g ON v.source_id = g.source_id "
-            f"WHERE COALESCE(g.parallax, v.parallax) > {p_min} AND g.phot_g_mean_mag < {g_max}"
+            f"WHERE (g.parallax > {p_min} OR v.parallax > {p_min}) AND g.phot_g_mean_mag < {g_max}"
         ),
         "nss_two_body_orbit_supp": (
             "SELECT n.source_id, n.solution_type, n.subtype, n.period, n.eccentricity, "
             "n.significance, n.gof, n.flags "
             "FROM gaiadr4.nss_two_body_orbit_supp AS n "
             "JOIN gaiadr4.gaia_source AS g ON n.source_id = g.source_id "
-            f"WHERE COALESCE(g.parallax, n.parallax) > {p_min} AND g.phot_g_mean_mag < {g_max}"
+            f"WHERE (g.parallax > {p_min} OR n.parallax > {p_min}) AND g.phot_g_mean_mag < {g_max}"
         ),
         "nss_multiple_orbits_supp": (
             "SELECT n.source_id, n.solution_type, n.subtype, n.degree_of_trend, "
             "n.acceleration_ra, n.acceleration_dec, n.significance, n.gof, n.flags "
             "FROM gaiadr4.nss_multiple_orbits_supp AS n "
             "JOIN gaiadr4.gaia_source AS g ON n.source_id = g.source_id "
-            f"WHERE COALESCE(g.parallax, n.parallax) > {p_min} AND g.phot_g_mean_mag < {g_max}"
+            f"WHERE (g.parallax > {p_min} OR n.parallax > {p_min}) AND g.phot_g_mean_mag < {g_max}"
         ),
         "nss_resolved_pair_supp": (
             "SELECT r.source_id, r.source_id_secondary, r.solution_type, "
             "r.separation, r.separation_au, r.flags "
             "FROM gaiadr4.nss_resolved_pair_supp AS r "
             "JOIN gaiadr4.gaia_source AS g ON r.source_id = g.source_id "
-            f"WHERE COALESCE(g.parallax, r.parallax) > {p_min} AND g.phot_g_mean_mag < {g_max}"
+            f"WHERE (g.parallax > {p_min} OR r.parallax > {p_min}) AND g.phot_g_mean_mag < {g_max}"
         ),
     }
     return {"gaia_source": gaia_source_adql, **nss_flag_queries}
@@ -384,7 +388,7 @@ def pull_dr4_solar_neighborhood(
     out_dir: Path,
     config: Dict[str, Any],
     unblind_dr4: bool = False,
-    ra_step_deg: float = 30.0,
+    ra_step_deg: float = 20.0,
 ) -> Path:
     """Pull Gaia DR4 Solar-neighborhood and NSS tables ONLY after FREEZE_LOCK verification."""
     lock_manifest = assert_dr4_unblinded(root, unblind_flag=unblind_dr4)
@@ -407,6 +411,7 @@ def pull_dr4_solar_neighborhood(
             client = TapClient(url, name=name, timeout_s=180.0, max_retries=3)
             try:
                 df_slice = client.query_csv(adql, async_mode=(name == "ESA"))
+                print(f"[DR4 gaia_source] RA [{ra0:.0f}, {ra1:.0f}): {len(df_slice):,} rows via {name}", flush=True)
                 break
             except Exception as exc:
                 last_err = exc
@@ -437,13 +442,17 @@ def pull_dr4_solar_neighborhood(
                 df_t = client.query_csv(adql, async_mode=(name == "ESA"))
                 df_t.to_parquet(tp, index=False)
                 nss_rows[tbl] = int(len(df_t))
+                print(f"[DR4 {tbl}] {nss_rows[tbl]:,} rows via {name}", flush=True)
                 pulled = True
                 break
             except Exception as exc:
                 last_nss_err = exc
                 continue
-        if not pulled and not tbl.endswith("_supp"):
-            raise TapQueryError(f"All DR4 TAP mirrors failed for primary NSS table {tbl}: {last_nss_err}")
+        if not pulled:
+            if tbl.endswith("_supp"):
+                print(f"[DR4 {tbl}] skipped supplemental mirror errors: {last_nss_err}", flush=True)
+            else:
+                raise TapQueryError(f"All DR4 TAP mirrors failed for primary NSS table {tbl}: {last_nss_err}")
 
     manifest = {
         "release": "Gaia DR4",
