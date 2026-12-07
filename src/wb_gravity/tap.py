@@ -301,25 +301,21 @@ def pull_dr3_solar_neighborhood(
     return merged_path
 
 
+GAIA_SOURCE_ID_MAX: int = 12 * (4**12) * (2**35)
+
+
 def build_dr4_queries(
     config: Dict[str, Any],
-    ra_min: float = 0.0,
-    ra_max: float = 360.0,
-    b_hemisphere: Optional[str] = None,
+    sid_min: int = 0,
+    sid_max: int = GAIA_SOURCE_ID_MAX,
 ) -> Dict[str, str]:
-    """Construct pure-ADQL-2.0 Gaia DR4 queries verified against ESA/ARI TAP_SCHEMA."""
+    """Construct pure-ADQL-2.0 source_id-clustered Gaia DR4 queries for ESA/ARI TAP."""
     p_min = 1000.0 / float(config.get("download_distance_max_pc", config["distance_max_pc"]))
     snr_min = float(config.get("parallax_snr_extended", 10.0))
     g_max = float(config["g_mag_max"])
     b_min = float(config["abs_b_min_deg"])
 
-    if b_hemisphere == "north":
-        b_clause = f"g.b > {b_min}"
-    elif b_hemisphere == "south":
-        b_clause = f"g.b < -{b_min}"
-    else:
-        b_clause = f"(g.b > {b_min} OR g.b < -{b_min})"
-
+    g_sid = f"g.source_id >= {sid_min} AND g.source_id < {sid_max}"
     gaia_source_adql = (
         "SELECT g.source_id, g.ra, g.dec, g.ra_error, g.dec_error, "
         "g.parallax, g.parallax_error, g.parallax_over_error, "
@@ -334,14 +330,16 @@ def build_dr4_queries(
         "g.blended, g.unreliable_astrometry, g.rv_assumed_sb2, g.tentative_parallax_bias, "
         "g.l, g.b "
         "FROM gaiadr4.gaia_source AS g "
-        f"WHERE g.ra >= {ra_min} AND g.ra < {ra_max} "
+        f"WHERE {g_sid} "
         f"AND g.parallax > {p_min} "
         f"AND g.parallax_over_error > {snr_min} "
         f"AND g.phot_g_mean_mag < {g_max} "
-        f"AND {b_clause}"
+        f"AND (g.b > {b_min} OR g.b < -{b_min})"
     )
 
-    ra_clause = f"g.ra >= {ra_min} AND g.ra < {ra_max}"
+    def _sid_both(alias: str) -> str:
+        return f"{g_sid} AND {alias}.source_id >= {sid_min} AND {alias}.source_id < {sid_max}"
+
     nss_flag_queries = {
         "nss_two_body_orbit": (
             "SELECT n.source_id, n.solution_type, n.subtype, n.period, n.eccentricity, "
@@ -349,7 +347,7 @@ def build_dr4_queries(
             "n.pmra, n.pmra_error, n.pmdec, n.pmdec_error "
             "FROM gaiadr4.nss_two_body_orbit AS n "
             "JOIN gaiadr4.gaia_source AS g ON n.source_id = g.source_id "
-            f"WHERE {ra_clause} AND (g.parallax > {p_min} OR n.parallax > {p_min}) AND g.phot_g_mean_mag < {g_max}"
+            f"WHERE {_sid_both('n')} AND (g.parallax > {p_min} OR n.parallax > {p_min}) AND g.phot_g_mean_mag < {g_max}"
         ),
         "nss_multiple_orbits": (
             "SELECT n.source_id, n.solution_type, n.subtype, n.degree_of_trend, "
@@ -357,7 +355,7 @@ def build_dr4_queries(
             "n.parallax, n.parallax_error, n.pmra, n.pmra_error, n.pmdec, n.pmdec_error "
             "FROM gaiadr4.nss_multiple_orbits AS n "
             "JOIN gaiadr4.gaia_source AS g ON n.source_id = g.source_id "
-            f"WHERE {ra_clause} AND (g.parallax > {p_min} OR n.parallax > {p_min}) AND g.phot_g_mean_mag < {g_max}"
+            f"WHERE {_sid_both('n')} AND (g.parallax > {p_min} OR n.parallax > {p_min}) AND g.phot_g_mean_mag < {g_max}"
         ),
         "nss_acceleration_astro": (
             "SELECT n.source_id, n.solution_type, n.accel_ra, n.accel_dec, "
@@ -365,60 +363,60 @@ def build_dr4_queries(
             "n.pmra, n.pmra_error, n.pmdec, n.pmdec_error "
             "FROM gaiadr4.nss_acceleration_astro AS n "
             "JOIN gaiadr4.gaia_source AS g ON n.source_id = g.source_id "
-            f"WHERE {ra_clause} AND (g.parallax > {p_min} OR n.parallax > {p_min}) AND g.phot_g_mean_mag < {g_max}"
+            f"WHERE {_sid_both('n')} AND (g.parallax > {p_min} OR n.parallax > {p_min}) AND g.phot_g_mean_mag < {g_max}"
         ),
         "nss_non_linear_spectro": (
             "SELECT n.source_id, n.solution_type, n.subtype, n.degree_of_trend, n.gof, n.flags "
             "FROM gaiadr4.nss_non_linear_spectro AS n "
             "JOIN gaiadr4.gaia_source AS g ON n.source_id = g.source_id "
-            f"WHERE {ra_clause} AND g.parallax > {p_min} AND g.phot_g_mean_mag < {g_max}"
+            f"WHERE {_sid_both('n')} AND g.parallax > {p_min} AND g.phot_g_mean_mag < {g_max}"
         ),
         "nss_resolved_pair": (
             "SELECT r.source_id, r.source_id_secondary, r.solution_type, "
             "r.separation, r.separation_au, r.flags "
             "FROM gaiadr4.nss_resolved_pair AS r "
             "JOIN gaiadr4.gaia_source AS g ON r.source_id = g.source_id "
-            f"WHERE {ra_clause} AND (g.parallax > {p_min} OR r.parallax > {p_min}) AND g.phot_g_mean_mag < {g_max}"
+            f"WHERE {_sid_both('r')} AND (g.parallax > {p_min} OR r.parallax > {p_min}) AND g.phot_g_mean_mag < {g_max}"
         ),
         "nss_multiplicity": (
             "SELECT m.source_id, m.number_of_pairs, m.related_sources "
             "FROM gaiadr4.nss_multiplicity AS m "
             "JOIN gaiadr4.gaia_source AS g ON m.source_id = g.source_id "
-            f"WHERE {ra_clause} AND g.parallax > {p_min} AND g.phot_g_mean_mag < {g_max}"
+            f"WHERE {_sid_both('m')} AND g.parallax > {p_min} AND g.phot_g_mean_mag < {g_max}"
         ),
         "nss_vim_fl": (
             "SELECT v.source_id, v.solution_type, v.significance, v.gof, v.flags "
             "FROM gaiadr4.nss_vim_fl AS v "
             "JOIN gaiadr4.gaia_source AS g ON v.source_id = g.source_id "
-            f"WHERE {ra_clause} AND (g.parallax > {p_min} OR v.parallax > {p_min}) AND g.phot_g_mean_mag < {g_max}"
+            f"WHERE {_sid_both('v')} AND (g.parallax > {p_min} OR v.parallax > {p_min}) AND g.phot_g_mean_mag < {g_max}"
         ),
         "nss_two_body_orbit_supp": (
             "SELECT n.source_id, n.solution_type, n.subtype, n.period, n.eccentricity, "
             "n.significance, n.gof, n.flags "
             "FROM gaiadr4.nss_two_body_orbit_supp AS n "
             "JOIN gaiadr4.gaia_source AS g ON n.source_id = g.source_id "
-            f"WHERE {ra_clause} AND (g.parallax > {p_min} OR n.parallax > {p_min}) AND g.phot_g_mean_mag < {g_max}"
+            f"WHERE {_sid_both('n')} AND (g.parallax > {p_min} OR n.parallax > {p_min}) AND g.phot_g_mean_mag < {g_max}"
         ),
         "nss_multiple_orbits_supp": (
             "SELECT n.source_id, n.solution_type, n.subtype, n.degree_of_trend, "
             "n.acceleration_ra, n.acceleration_dec, n.significance, n.gof, n.flags "
             "FROM gaiadr4.nss_multiple_orbits_supp AS n "
             "JOIN gaiadr4.gaia_source AS g ON n.source_id = g.source_id "
-            f"WHERE {ra_clause} AND (g.parallax > {p_min} OR n.parallax > {p_min}) AND g.phot_g_mean_mag < {g_max}"
+            f"WHERE {_sid_both('n')} AND (g.parallax > {p_min} OR n.parallax > {p_min}) AND g.phot_g_mean_mag < {g_max}"
         ),
         "nss_acceleration_astro_supp": (
             "SELECT n.source_id, n.solution_type, n.accel_ra, n.accel_dec, "
             "n.significance, n.gof, n.flags "
             "FROM gaiadr4.nss_acceleration_astro_supp AS n "
             "JOIN gaiadr4.gaia_source AS g ON n.source_id = g.source_id "
-            f"WHERE {ra_clause} AND (g.parallax > {p_min} OR n.parallax > {p_min}) AND g.phot_g_mean_mag < {g_max}"
+            f"WHERE {_sid_both('n')} AND (g.parallax > {p_min} OR n.parallax > {p_min}) AND g.phot_g_mean_mag < {g_max}"
         ),
         "nss_resolved_pair_supp": (
             "SELECT r.source_id, r.source_id_secondary, r.solution_type, "
             "r.separation, r.separation_au, r.flags "
             "FROM gaiadr4.nss_resolved_pair_supp AS r "
             "JOIN gaiadr4.gaia_source AS g ON r.source_id = g.source_id "
-            f"WHERE {ra_clause} AND (g.parallax > {p_min} OR r.parallax > {p_min}) AND g.phot_g_mean_mag < {g_max}"
+            f"WHERE {_sid_both('r')} AND (g.parallax > {p_min} OR r.parallax > {p_min}) AND g.phot_g_mean_mag < {g_max}"
         ),
     }
     return {"gaia_source": gaia_source_adql, **nss_flag_queries}
@@ -426,36 +424,35 @@ def build_dr4_queries(
 
 def _pull_tile_recursive(
     table_key: str,
-    ra0: float,
-    ra1: float,
-    b_hemi: Optional[str],
+    sid0: int,
+    sid1: int,
     tile_dir: Path,
     config: Dict[str, Any],
     row_cap: int = 49_000,
-    min_width_deg: float = 0.25,
+    min_span: int = 1 << 38,
 ) -> List[Path]:
-    """Fetch one DR4 RA/hemisphere tile via ESA async (ARI fallback), bisecting if >= row_cap."""
+    """Fetch one DR4 source_id tile via ESA async (ARI fallback), bisecting if >= row_cap."""
     tile_dir.mkdir(parents=True, exist_ok=True)
-    stem = f"{table_key}_ra_{ra0:06.2f}_{ra1:06.2f}_{b_hemi or 'all'}"
+    stem = f"{table_key}_sid_{sid0:019d}_{sid1:019d}"
     cache_path = tile_dir / f"{stem}.parquet"
     split_marker = tile_dir / f"{stem}.split"
 
     if cache_path.is_file():
         return [cache_path]
     if split_marker.is_file():
-        mid = 0.5 * (ra0 + ra1)
+        mid = (sid0 + sid1) // 2
         return _pull_tile_recursive(
-            table_key, ra0, mid, b_hemi, tile_dir, config, row_cap, min_width_deg
+            table_key, sid0, mid, tile_dir, config, row_cap, min_span
         ) + _pull_tile_recursive(
-            table_key, mid, ra1, b_hemi, tile_dir, config, row_cap, min_width_deg
+            table_key, mid, sid1, tile_dir, config, row_cap, min_span
         )
 
-    adql = build_dr4_queries(config, ra0, ra1, b_hemisphere=b_hemi)[table_key]
+    adql = build_dr4_queries(config, sid0, sid1)[table_key]
     df_tile: Optional[pd.DataFrame] = None
     used_mirror = ""
     last_err: Optional[Exception] = None
     for name, url in DR4_ENDPOINTS:
-        client = TapClient(url, name=name, timeout_s=300.0, max_retries=4)
+        client = TapClient(url, name=name, timeout_s=240.0, max_retries=4)
         try:
             if name == "ESA":
                 df_tile = client.query_csv(adql, async_mode=True, maxrec=None)
@@ -467,25 +464,25 @@ def _pull_tile_recursive(
             last_err = exc
     if df_tile is None:
         raise TapQueryError(
-            f"All DR4 TAP mirrors failed for {table_key} RA [{ra0:.2f}, {ra1:.2f}) ({b_hemi}): {last_err}"
+            f"All DR4 TAP mirrors failed for {table_key} sid [{sid0}, {sid1}): {last_err}"
         )
 
-    if used_mirror == "ESA" and len(df_tile) >= row_cap and (ra1 - ra0) > min_width_deg:
+    if used_mirror == "ESA" and len(df_tile) >= row_cap and (sid1 - sid0) > min_span:
         split_marker.write_text("split\n", encoding="utf-8")
         print(
-            f"[DR4 {table_key}] RA [{ra0:.2f}, {ra1:.2f}) ({b_hemi or 'all'}) hit {len(df_tile):,} >= {row_cap:,}; bisecting",
+            f"[DR4 {table_key}] sid [{sid0}, {sid1}) hit {len(df_tile):,} >= {row_cap:,}; bisecting",
             flush=True,
         )
-        mid = 0.5 * (ra0 + ra1)
+        mid = (sid0 + sid1) // 2
         return _pull_tile_recursive(
-            table_key, ra0, mid, b_hemi, tile_dir, config, row_cap, min_width_deg
+            table_key, sid0, mid, tile_dir, config, row_cap, min_span
         ) + _pull_tile_recursive(
-            table_key, mid, ra1, b_hemi, tile_dir, config, row_cap, min_width_deg
+            table_key, mid, sid1, tile_dir, config, row_cap, min_span
         )
 
     df_tile.to_parquet(cache_path, index=False)
     print(
-        f"[DR4 {table_key}] RA [{ra0:.2f}, {ra1:.2f}) ({b_hemi or 'all'}): {len(df_tile):,} rows via {used_mirror}",
+        f"[DR4 {table_key}] sid [{sid0}, {sid1}): {len(df_tile):,} rows via {used_mirror}",
         flush=True,
     )
     return [cache_path]
@@ -496,7 +493,7 @@ def pull_dr4_solar_neighborhood(
     out_dir: Path,
     config: Dict[str, Any],
     unblind_dr4: bool = False,
-    ra_step_deg: float = 10.0,
+    n_source_chunks: int = 48,
 ) -> Path:
     """Pull Gaia DR4 Solar-neighborhood and NSS tables ONLY after FREEZE_LOCK verification."""
     lock_manifest = assert_dr4_unblinded(root, unblind_flag=unblind_dr4)
@@ -504,40 +501,34 @@ def pull_dr4_solar_neighborhood(
     slices_dir = out_dir / "slices"
     slices_dir.mkdir(parents=True, exist_ok=True)
 
-    ra_edges = [i * ra_step_deg for i in range(int(round(360.0 / ra_step_deg)) + 1)]
-    src_jobs = [
-        (ra_edges[i], ra_edges[i + 1], hemi)
-        for i in range(len(ra_edges) - 1)
-        for hemi in ("north", "south")
-    ]
+    sid_edges = [(i * GAIA_SOURCE_ID_MAX) // n_source_chunks for i in range(n_source_chunks + 1)]
     slice_paths: List[Path] = []
     with ThreadPoolExecutor(max_workers=3) as pool:
         futs = {
             pool.submit(
                 _pull_tile_recursive,
                 "gaia_source",
-                r0,
-                r1,
-                hemi,
+                sid_edges[i],
+                sid_edges[i + 1],
                 slices_dir / "gaia_source",
                 config,
-            ): (r0, r1, hemi)
-            for r0, r1, hemi in src_jobs
+            ): i
+            for i in range(n_source_chunks)
         }
         for fut in as_completed(futs):
             slice_paths.extend(fut.result())
 
     merged = pd.concat([pd.read_parquet(p) for p in sorted(slice_paths)], ignore_index=True)
     merged = merged.drop_duplicates(subset=["source_id"]).reset_index(drop=True)
-    if len(merged) < 1_400_000:
+    if len(merged) < 1_430_000:
         raise TapQueryError(
-            f"DR4 gaia_source completeness check failed: got {len(merged):,} rows (< 1,400,000)"
+            f"DR4 gaia_source completeness check failed: got {len(merged):,} rows (< 1,430,000)"
         )
     merged_path = out_dir / "dr4_sources_250pc.parquet"
     merged.to_parquet(merged_path, index=False)
 
     nss_keys = [k for k in build_dr4_queries(config).keys() if k != "gaia_source"]
-    nss_ra_edges = [i * 30.0 for i in range(13)]
+    nss_edges = [(i * GAIA_SOURCE_ID_MAX) // 12 for i in range(13)]
     nss_rows: Dict[str, int] = {}
     for tbl in nss_keys:
         tp = out_dir / f"dr4_{tbl}.parquet"
@@ -551,13 +542,12 @@ def pull_dr4_solar_neighborhood(
                     pool.submit(
                         _pull_tile_recursive,
                         tbl,
-                        nss_ra_edges[i],
-                        nss_ra_edges[i + 1],
-                        None,
+                        nss_edges[i],
+                        nss_edges[i + 1],
                         slices_dir / tbl,
                         config,
                     ): i
-                    for i in range(len(nss_ra_edges) - 1)
+                    for i in range(12)
                 }
                 for fut in as_completed(futs):
                     tbl_paths.extend(fut.result())
