@@ -8,6 +8,7 @@ data/dr3/*.csv
 data/dr3/slices/
 data/dr4/*.parquet
 data/dr4/*.csv
+data/dr4/slices/
 results/templates/*.npz
 *.egg-info/
 dist/
