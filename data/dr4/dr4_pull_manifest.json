@@ -1,0 +1,20 @@
+{
+  "release": "Gaia DR4",
+  "pulled_utc": "2026-12-07T11:57:49.192728+00:00",
+  "freeze_lock_root_sha256": "b8662b55960dca6639c128e667136604cd0e4c551a7592abeb3b7933a3cd29d7",
+  "total_rows": 1434629,
+  "parquet_sha256": "7f899f1b9821641b3f01f7442c093c0c390609a2be441c89e07d629a2fc642bf",
+  "nss_table_rows": {
+    "nss_two_body_orbit": 175728,
+    "nss_multiple_orbits": 12582,
+    "nss_acceleration_astro": 105387,
+    "nss_non_linear_spectro": 2726,
+    "nss_resolved_pair": 175450,
+    "nss_multiplicity": 454149,
+    "nss_vim_fl": 35,
+    "nss_two_body_orbit_supp": 5208,
+    "nss_multiple_orbits_supp": 1070,
+    "nss_acceleration_astro_supp": 1018,
+    "nss_resolved_pair_supp": 982
+  }
+}
