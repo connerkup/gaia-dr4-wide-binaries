@@ -138,7 +138,7 @@ def _synth_pair_stars() -> tuple[pd.DataFrame, dict]:
                     "unreliable_astrometry": (k == 3 and sid_off == 2),
                     "blended": False,
                     "rv_assumed_sb2": False,
-                    "tentative_parallax_bias": False,
+                    "tentative_parallax_bias": -0.0604,
                 }
             )
     return pd.DataFrame(rows), cfg

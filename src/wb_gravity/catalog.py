@@ -338,7 +338,7 @@ def _bool_flag_true(df: pd.DataFrame, col: str) -> np.ndarray:
 def _dr4_source_flag_mask(df: pd.DataFrame) -> np.ndarray:
     """Mask pairs where either component carries a DR4 astrometric/blend/SB2 caution flag."""
     flagged = np.zeros(len(df), dtype=bool)
-    for base in ("unreliable_astrometry", "blended", "rv_assumed_sb2", "tentative_parallax_bias"):
+    for base in ("unreliable_astrometry", "blended", "rv_assumed_sb2"):
         for suffix in ("_1", "_2"):
             flagged |= _bool_flag_true(df, f"{base}{suffix}")
     return flagged
