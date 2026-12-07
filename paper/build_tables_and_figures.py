@@ -138,6 +138,9 @@ def compute_post_unblind_diagnostics(
         dr4_200["ruwe_1"].to_numpy(dtype=float),
         dr4_200["ruwe_2"].to_numpy(dtype=float),
     )
+    m1 = dr4_200["mass_1"].to_numpy(dtype=float)
+    m2 = dr4_200["mass_2"].to_numpy(dtype=float)
+    q = np.minimum(m1, m2) / np.maximum(m1, m2)
 
     specs = [
         ("in_DR3", "DR4 pairs also in DR3 strict sample", in_dr3),
@@ -148,6 +151,10 @@ def compute_post_unblind_diagnostics(
         ("mass>=1.1", r"Higher mass ($M_{\mathrm{tot}} \ge 1.1\,M_\odot$)", dr4_200["mass_tot"].to_numpy() >= 1.1),
         ("mass<1.1", r"Lower mass ($M_{\mathrm{tot}} < 1.1\,M_\odot$)", dr4_200["mass_tot"].to_numpy() < 1.1),
         ("ruwe<1.05", r"Tighter RUWE ($\max\,\mathrm{RUWE} < 1.05$)", ruwe_max < 1.05),
+        ("non_twins_q<0.85", r"Non-twins ($q < 0.85$)", q < 0.85),
+        ("twins_q>=0.95", r"Equal-mass twins ($q \ge 0.95$)", q >= 0.95),
+        ("bright_non_twins_q<0.85", r"Bright non-twins ($\max G < 13.5,\, q < 0.85$)", (gmax < 13.5) & (q < 0.85)),
+        ("faint_non_twins_q<0.85", r"Faint non-twins ($\max G \ge 13.5,\, q < 0.85$)", (gmax >= 13.5) & (q < 0.85)),
     ]
 
     rows: List[Dict[str, Any]] = []
@@ -688,7 +695,7 @@ def build_figures(
 
     # --- Figure 5: Pre-registered ablations vs Post-unblinding stratified diagnostics ---
     ab_list = dr4_rep["ablations_200pc"]
-    fig, (axA, axD) = plt.subplots(1, 2, figsize=(11.0, 4.9), sharex=True)
+    fig, (axA, axD) = plt.subplots(1, 2, figsize=(11.0, 5.4), sharex=True)
     ya = np.arange(len(ab_list))
     cols_a = [C_VERMILION if a["ablation"] == "no_dr4_nss_veto" else C_NAVY for a in ab_list]
     for i, a in enumerate(ab_list):
@@ -702,7 +709,10 @@ def build_figures(
     axA.set_title("Pre-Registered Sensitivity Ablations (DR4)")
 
     yd = np.arange(len(diag_rows))
-    cols_d = [C_TEAL if "in_DR3" in r["key"] or "faint" in r["key"] else C_NAVY for r in diag_rows]
+    cols_d = [
+        C_TEAL if ("in_DR3" in r["key"] or "faint" in r["key"]) else (C_ORANGE if r["key"] == "twins_q>=0.95" else C_NAVY)
+        for r in diag_rows
+    ]
     for i, r in enumerate(diag_rows):
         axD.errorbar(r["alpha_grav"], i, xerr=[[r["err_minus"]], [r["err_plus"]]], fmt="o", color=cols_d[i], capsize=3, markersize=5.2, linewidth=1.4)
     axD.axvline(0.0, color="black", linestyle="--", linewidth=1.0)
