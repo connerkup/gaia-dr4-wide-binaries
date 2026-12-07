@@ -1,0 +1,312 @@
+\documentclass[10pt,twocolumn]{article}
+
+\usepackage[margin=0.66in,columnsep=0.22in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{adjustbox}
+\usepackage{natbib}
+\setcitestyle{authoryear,round,semicolon}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage{url}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parindent}{1em}
+\setlength{\parskip}{0pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize\textit{Gaia DR4 Wide-Binary Gravity Test}}
+\fancyhead[R]{\footnotesize\textit{C. Kupferberg (2026)}}
+\fancyfoot[C]{\footnotesize\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+
+\title{\vspace{-1.2cm}\Large\bfseries Testing Weak-Field Gravity with Gaia DR4 Wide Binaries:\\ Pre-Registered Six-Model Forward Inference and DR3-to-DR4 Multiplicity Forensics}
+
+\author{Conner Kupferberg$^{1}$\thanks{E-mail: \href{mailto:connerkup@gmail.com}{connerkup@gmail.com}}\\
+\small $^{1}$Independent Researcher, Phoenix, AZ \& Orange County, CA, USA}
+
+\date{\small Pre-registered protocol \texttt{protocol-v1.5-frozen}; unblinded on Gaia DR4 (December 2026)}
+
+\begin{document}
+
+\twocolumn[
+\begin{@twocolumnfalse}
+\maketitle
+\begin{abstract}
+\noindent Wide binary star systems separated by $r_{\mathrm{sky}} = 0.5$--$30\,\mathrm{kAU}$ probe internal Newtonian accelerations $g_N \lesssim 10^{-10}\,\mathrm{m\,s^{-2}}$ where classical Modified Newtonian Dynamics (MOND) predicts a $\sim 16$--$19\%$ orbital velocity enhancement under the Galactic external field effect (EFE). We present a pre-registered, cryptographically locked (\texttt{FREEZE\_LOCK.json}, SHA-256 \texttt{b8662b55}) test of weak-field gravity using the 66-month Gaia Data Release 4 (DR4) across two co-primary Solar-neighborhood samples vetted against 11 DR4 Non-Single-Star (NSS) catalogs: a Banik-matched $d < 200\,\mathrm{pc}$ sample ($N = 10{,}476$ pairs; $337$ 3D dual-RV pairs; $0.24\%$ chance-alignment rate) and an extended $d < 250\,\mathrm{pc}$ sample ($N = 14{,}991$ pairs; $344$ 3D pairs; $0.17\%$ chance-alignment rate). Simultaneously fitting gravitational transition templates calibrated on curl-free axisymmetric QUMOND/AQUAL multipole force fields, a $250{,}000$-system DR4-vetoed hierarchical triple baseline, and empirical chance alignments excludes full Simple-function QUMOND ($\alpha_{\mathrm{grav}} = 1$) at $10.79\sigma$ ($200\,\mathrm{pc}$: $\alpha_{\mathrm{grav}} = +0.188^{+0.068}_{-0.063}$, $z_{\mathrm{Newton}} = +3.00$) and $12.69\sigma$ ($250\,\mathrm{pc}$: $\alpha_{\mathrm{grav}} = +0.175^{+0.059}_{-0.055}$, $z_{\mathrm{Newton}} = +3.16$). Across six gravitational models (Simple QUMOND/AQUAL, MLS QUMOND/AQUAL, Standard $n=2$ QUMOND, and a fast-return phenomenological benchmark) and 11 NSS-vetoed sensitivity ablations, strong EFE-screened MOND boosts of $+16$--$19\%$ are rejected at $7.9\sigma$--$12.8\sigma$, while removing DR4 NSS vetoes inflates $\alpha_{\mathrm{grav}}$ to $+0.350$ ($+6.05\sigma$). A star-by-star longitudinal cross-match of $7{,}834$ Gaia DR3 ``clean'' pairs onto DR4 achieves a $3\times$ gain in normalized velocity precision ($\sigma_4/\sigma_3 = 0.333$) and reveals that DR4 newly flags $10.1\%$ of Keplerian-core pairs ($\tilde{v}_3 \le 1.0$) versus $49.6\%$ of high-velocity tail pairs ($\tilde{v}_3 > 1.5$), including $33.6\%$ with internal NSS companions. In the low-acceleration regime ($\log_{10} g_N < -10$), 2D forward mixture modeling yields $\gamma_g = G_{\mathrm{eff}}/G = 1.103^{+0.032}_{-0.033}$ ($200\,\mathrm{pc}$) and $1.110^{+0.035}_{-0.030}$ ($250\,\mathrm{pc}$), far below the Simple QUMOND asymptote ($1.423$), while the unclipped 3D dual-RV anomaly ($\Gamma = +0.293 \pm 0.068$, $N=29$) collapses to $+0.043 \pm 0.068$ once the 10 unbound/triple outliers with $\tilde{v}_{\mathrm{3D}} > 2.0$ are removed. Post-unblinding stratified diagnostics trace the $+3.0\sigma$ positive residual relative to Newton primarily to bright stars ($\max G < 13.5$, $\alpha_{\mathrm{grav}} = +0.475$, driven by a sub-thermal control bin $\tilde{v}_{\mathrm{ctrl}} = 0.493$) and newly admitted DR4-only pairs ($\alpha_{\mathrm{grav}} = +0.300$), whereas faint pairs ($\max G \ge 13.5$, $N=8{,}382$, $\alpha_{\mathrm{grav}} = +0.088$, $z_{\mathrm{N}}=+1.26$) and pairs previously vetted in DR3 ($N=6{,}424$, $\alpha_{\mathrm{grav}} = +0.038^{+0.084}_{-0.105}$, $z_{\mathrm{N}}=+0.43$) remain statistically indistinguishable from Newtonian gravity.
+\end{abstract}
+\vspace{0.25cm}
+\end{@twocolumnfalse}
+]
+
+\section{Introduction}
+\label{sec:intro}
+
+Wide binary stars with projected separations $r_{\mathrm{sky}} \sim 1$--$30\,\mathrm{kAU}$ experience mutual Newtonian gravitational accelerations $g_N \sim 10^{-11}$--$10^{-9}\,\mathrm{m\,s^{-2}}$ spanning the characteristic Milgrom acceleration scale $a_0 = 1.2 \times 10^{-10}\,\mathrm{m\,s^{-2}}$ \citep{Milgrom1983,McGaugh2016}. Because Galactic baryonic dark matter contributes negligibly on $0.1\,\mathrm{pc}$ scales ($\Sigma_{\mathrm{DM}} r^2 \ll M_\odot$), wide binaries have become a precision Solar-neighborhood laboratory separating General Relativity / Newtonian dynamics from classical Modified Newtonian Dynamics (MOND; \citealt{BekensteinMilgrom1984,Milgrom2010}). Even after accounting for the Galactic external field effect (EFE; $g_e \simeq 1.785\,a_0$ in the Solar neighborhood), widely used MOND interpolating functions predict an asymptotic relative sky-velocity boost of $+17.0\%$ for the Radial Acceleration Relation / MLS form and $+19.3\%$ for the Simple form in Quasi-linear MOND (QUMOND; \citealt{Banik2024}).
+
+With Gaia Data Release 3 (DR3; \citealt{GaiaDR3_Vallenari2023}), competing analyses reached starkly opposite conclusions on essentially identical sky volumes. Using 2D normalized sky velocities $\tilde{v} \equiv v_{\mathrm{sky}}/v_{\mathrm{circ}}$ ($\gamma_{\mathrm{eff}} \propto \tilde{v}^2$) and 3D dual radial-velocity (RV) subsets, \citet{Chae2023,Chae2024,Chae2025} and \citet{Hernandez2024} reported a $\sim 20\%$ velocity excess ($G_{\mathrm{eff}}/G \simeq 1.4$) at $g_N < 10^{-10}\,\mathrm{m\,s^{-2}}$. Conversely, \citet{PittordisSutherland2023} and \citet{Banik2024} modeled the 2D $(r_{\mathrm{sky}}, \tilde{v})$ distribution jointly with unresolved inner binaries (hierarchical triples) and chance alignments, excluding Simple-function MOND at $\gtrsim 16\sigma$ in favor of standard gravity. Most recently, \citet{Boufourou2026} demonstrated via forward generative simulations that unmodeled hierarchical triples coupled to a broad eccentricity distribution systematically bias full-median estimators upward, manufacturing an apparent $\gamma_{\mathrm{naive}} \approx 1.15$--$1.22$ pseudo-signal in purely Newtonian universes whenever the high-$\tilde{v}$ tail is retained.
+
+Three observational limitations prevented Gaia DR3 from settling the dispute conclusively. First, Gaia DR3's 34-month baseline limited parallax and proper-motion precision for faint distant binaries and left substantial unresolved-triple contamination above $r_{\mathrm{sky}} > 5\,\mathrm{kAU}$, where the empirical wide-binary triple fraction approaches $\sim 20$--$30\%$ \citep{Tokovinin2014,MoeDiStefano2017}. Second, the DR3 Non-Single-Star (NSS) catalog \citep{GaiaDR3_Arenou2023} covered only $\sim 8 \times 10^5$ bright systems and omitted comprehensive acceleration and resolved close-pair products. Third, retrospective tuning of quality cuts, eccentricity slopes, and interpolating functions on DR3 itself created methodological degrees of freedom.
+
+Gaia Data Release 4 (DR4; \citealt{GaiaDR4_2026}), spanning 66 months of astrometry, photometry, and RVS spectroscopy, qualitatively transforms this test by shrinking velocity uncertainties by $\sim 3\times$ and releasing 11 dedicated NSS catalogs (spanning astrometric/spectroscopic two-body orbits, multiple-orbit systems, astrometric accelerations, non-linear RV trends, resolved sub-arcsecond pairs, and multiplicity link tables). To eliminate post-hoc tuning bias, we built, validated on four contaminated mock universes, calibrated on Gaia DR3, and cryptographically locked our entire selection, triple-simulation, and statistical inference pipeline before unblinding a single Gaia DR4 wide binary.
+
+Here we report the first unblinded pre-registered six-model Gaia DR4 wide-binary gravity analysis, together with a direct star-by-star longitudinal audit tracking $7{,}834$ DR3 wide binaries into DR4 and post-unblinding diagnostics isolating remaining systematic effects.
+
+\section{Data Selection and DR4 Multiplicity Vetoes}
+\label{sec:data}
+
+\subsection{Gaia DR3 Calibration and DR4 Retrieval}
+All astrometric and NSS catalogs were retrieved over ESA Gaia Archive TAP using reproducible \texttt{source\_id}-clustered ADQL 2.0 queries within the Solar neighborhood sphere $d < 250\,\mathrm{pc}$ ($\varpi > 4.0\,\mathrm{mas}$, $\varpi/\sigma_\varpi > 10$, $G < 17\,\mathrm{mag}$, and $|b| > 15^\circ$ to avoid Galactic-plane crowding and extinction). For Gaia DR3 calibration, we pulled $1{,}458{,}103$ sources within $250\,\mathrm{pc}$ across 12 RA slices. For Gaia DR4, ESA TAP \texttt{source\_id} tiling across 48 HEALPix-clustered intervals (further bisected in dense Galactic-center regions to stay under anonymous row and runtime limits) recovered exact full-sky completeness: $1{,}434{,}629$ \texttt{gaiadr4.gaia\_source} stars plus all 11 \texttt{gaiadr4.nss\_*} catalogs covering sources with $\varpi > 4\,\mathrm{mas}$ and $G < 17$.
+
+Table~\ref{tab:nss} summarizes the row counts of the retrieved DR4 NSS tables within the $250\,\mathrm{pc}$ query volume. Unlike DR3, DR4 separates internal dynamical solutions (\texttt{nss\_two\_body\_orbit}, \texttt{nss\_multiple\_orbits}, \texttt{nss\_acceleration\_astro}, \texttt{nss\_non\_linear\_spectro}, \texttt{nss\_vim\_fl}) from resolved partner links (\texttt{nss\_resolved\_pair} and \texttt{nss\_multiplicity}), alongside four supplemental \texttt{\_supp} catalogs reserved for an ultra-clean ablation.
+
+\subsection{Pair Identification and Partner-Aware Vetoes}
+Binary candidates are identified on the ICRS unit sphere via a shell-indexed $k$-d tree \citep{ElBadry2021} within equivalent projected separation $0.25$--$45\,\mathrm{kAU}$, followed by parallax consistency $|\varpi_1 - \varpi_2| < 2\sqrt{\sigma_{\varpi,1}^2 + \sigma_{\varpi,2}^2}$, fiducial projected separation $r_{\mathrm{sky}} \in [0.5, 30.0]\,\mathrm{kAU}$ computed from the inverse-variance weighted pair parallax, and strict isolation against any resolved third neighbor within $5\,\mathrm{arcsec}$ or $1.2\,r_{\mathrm{sky}}$ sharing consistent parallax.
+
+Two co-primary distance horizons were pre-registered: (i) a Banik-matched strict $d < 200\,\mathrm{pc}$ sample designated as the single primary sample for external scoring, and (ii) an extended strict $d < 250\,\mathrm{pc}$ sample. Baseline astrometric quality cuts require $\varpi/\sigma_\varpi \ge 20$, $\mathrm{RUWE} < 1.2$, $\mathrm{AEN} < 1.0\,\mathrm{mas}$, $\ge 8$ visibility periods, and $\mathrm{IPD\_frac\_multi\_peak} \le 2$ for both components.
+
+On DR4, we apply two additional layers of vetting:
+\begin{enumerate}
+  \item \emph{Source-level caution flags:} Remove pairs where either star carries \texttt{unreliable\_astrometry} (boolean), \texttt{blended} ($> 0$), or \texttt{rv\_assumed\_sb2} (boolean).
+  \item \emph{Partner-aware NSS vetoes:} Remove any pair where either component appears in the five internal-companion tables ($296{,}458$ local solution rows across $280{,}914$ unique stars in the five primary internal tables), and remove pairs flagged in \texttt{nss\_resolved\_pair} or \texttt{nss\_multiplicity} \emph{only} if either star is linked to a third source $C \notin \{A,B\}$ or exhibits $\texttt{number\_of\_pairs} \ge 2$. Mutual resolved $(A,B)$ links without external partners are intentionally preserved so genuine wide binaries resolved as DR4 pairs are not falsely discarded.
+\end{enumerate}
+
+Stellar masses are assigned from absolute $G$ magnitude $M_G$ using the \citet{PecautMamajek2013} empirical main-sequence Gaia grid with PCHIP interpolation, restricting both stars to $|\Delta M_G| < 0.8\,\mathrm{mag}$ of the main-sequence color-magnitude ridge and satisfying the Gaia BP/RP flux excess filter $(F_{\mathrm{BP}} + F_{\mathrm{RP}})/F_G < 1.30 + 0.06\,(BP-RP)^2$. Finally, we enforce high kinematic precision: $\sigma_{\tilde{v}} \le 0.06$, $\sigma_{v,\mathrm{sky}} \le 0.10\,\mathrm{km\,s^{-1}}$, and $\tilde{v} \le 5.0$. Empirical chance-alignment contamination is measured identically by shifting all stars by $\pm 1.5^\circ$ in right ascension and re-running the full pair pipeline.
+
+\subsection{3D Perspective Kinematics and Lock Transparency}
+At small separations and moderate distances, neglecting the differential projection of the center-of-mass space velocity across the pair's angular separation induces spurious relative sky motions \citep{PittordisSutherland2023}. Whenever radial velocities are available, we construct star 1's 3D space velocity $\mathbf{v}_1 = \mathbf{v}_{\mathrm{tan},1} + v_{r,1}\hat{\mathbf{r}}_1$ using the inverse-variance weighted systemic RV transported onto $\hat{\mathbf{r}}_1$, project $\mathbf{v}_{\mathrm{tan},2} - \mathbf{v}_1$ onto star 2's local tangent triad $(\hat{\mathbf{e}}_{\alpha,2}, \hat{\mathbf{e}}_{\delta,2})$, and propagate the full proper-motion and RV uncertainties via the exact $2\times 2$ coordinate-frame Jacobian. For pairs with dual Gaia RVs satisfying $\sigma_{v,\mathrm{3D}} \le 0.30\,\mathrm{km\,s^{-1}}$ (and a DR4 gold subset at $\le 0.20\,\mathrm{km\,s^{-1}}$), we also compute full 3D relative speeds $v_{\mathrm{3D}}$ and true 3D separations $r_{\mathrm{3D}}$ using the inverse-variance pair parallax.
+
+In accordance with pre-registration transparency, two pure transport/schema patches were committed before any DR4 kinematic fit was executed: (a) \texttt{protocol-v1.4-frozen} corrected the ADQL column spelling \texttt{accel\_ra/dec} to \texttt{acceleration\_ra/dec} in \texttt{gaiadr4.nss\_acceleration\_astro(\_supp)}, and (b) \texttt{protocol-v1.5-frozen} excluded \texttt{tentative\_parallax\_bias} from the boolean flag mask after ESA \texttt{TAP\_SCHEMA} inspection showed it is a continuous \texttt{double} parallax zero-point correction (median $-0.060\,\mathrm{mas}$ populated for $95.8\%$ of sources) rather than a boolean caution flag. All selection cuts, templates, triples, and statistical estimators remained bit-for-bit identical to the Stage 1 lock.
+
+\begin{table*}[t]
+\centering
+\caption{Selection cutflow, empirical chance-alignment background, and 3D dual-RV subsample sizes for Gaia DR3 calibration ($200\,\mathrm{pc}$) and the two Gaia DR4 co-primary samples ($200\,\mathrm{pc}$ and $250\,\mathrm{pc}$).}
+\label{tab:cutflow}
+\adjustbox{max width=\textwidth}{\input{generated/table_cutflow.tex}}
+\end{table*}
+
+\begin{table}[t]
+\centering
+\caption{Gaia DR4 Non-Single-Star catalog counts retrieved within the $250\,\mathrm{pc}$, $G < 17$ TAP volume.}
+\label{tab:nss}
+\small
+\begin{tabular}{@{}lr@{}}
+\toprule
+Gaia DR4 NSS table & Retrieved rows \\
+\midrule
+\texttt{nss\_two\_body\_orbit} & 175,728 \\
+\texttt{nss\_multiple\_orbits} & 12,582 \\
+\texttt{nss\_acceleration\_astro} & 105,387 \\
+\texttt{nss\_non\_linear\_spectro} & 2,726 \\
+\texttt{nss\_resolved\_pair} & 175,450 \\
+\texttt{nss\_multiplicity} & 454,149 \\
+\texttt{nss\_vim\_fl} & 35 \\
+Supplemental (\texttt{\_supp}, 4 tables) & 8,278 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Forward Modeling and Stage 1 Validation}
+\label{sec:methods}
+
+\subsection{Six-Model Gravitational Template Suite}
+For each non-Newtonian theory, we first solve Banik et al.'s (2024) external field equation $g_{N,e}\,\nu(g_{N,e}/a) = g_e$ for the Solar-neighborhood Galactic external field $g_e = 1.785\,a_0$ ($a_0 = 1.2 \times 10^{-10}\,\mathrm{m\,s^{-2}}$). We construct the full curl-free axisymmetric QUMOND potential and force field $\Phi_{\mathrm{int}}(r,\mu)$ via spherical-harmonic phantom density decomposition ($\ell_{\max}=12$, 240 log-spaced radial shells, 64 Gauss--Legendre polar nodes) and integrate 250{,}000 orbits per model across a 7-point eccentricity-exponent grid $\gamma_e \in [0.6, 2.4]$ ($p(e) \propto e^{\gamma_e - 1}$ with $e_{\max}=0.98$, semi-major axis slope $\mathrm{d}N/\mathrm{d}a \propto a^{-1.6}$) using adaptive pericenter-substepped Verlet integration (median relative energy drift $\Delta E / E = 1.2 \times 10^{-4}$). All templates share Common Random Numbers (CRN) across gravity models and $\gamma_e$ knots to suppress Monte Carlo integration jitter.
+
+In addition to Newtonian gravity ($\Delta v_{\mathrm{EFE}} = 0\%$), our pre-registered suite evaluates six non-Newtonian hypotheses:
+\begin{enumerate}
+  \item \emph{Simple QUMOND} ($\nu(x) = \frac{1}{2} + \sqrt{\frac{1}{4} + x^{-1}}$ at $a_0$; asymptotic EFE velocity boost $+19.3\%$).
+  \item \emph{Simple AQUAL}, implementing the exact Lagrangian AQUAL-to-QUMOND asymptotic boost mapping \citep[eqs.~37--38;][]{Banik2024} ($+18.6\%$).
+  \item \emph{MLS QUMOND} ($\nu(x) = [1 - \exp(-\sqrt{x})]^{-1}$ at $a_0$; $+17.0\%$).
+  \item \emph{MLS AQUAL} ($+16.2\%$).
+  \item \emph{Standard ($n=2$) QUMOND} ($\mu(y) = y/\sqrt{1+y^2}$, $\nu(x) = \sqrt{\frac{1}{2} + \sqrt{\frac{1}{4} + x^{-2}}}$ at $a_0$; $+3.6\%$).
+  \item \emph{Fast-return phenomenological QUMOND} ($\nu(x) = \sqrt{1 + [x(x+1)]^{-1}}$ at $a_\star = 8.4521 \times 10^{-11}\,\mathrm{m\,s^{-2}}$; $+1.3\%$), testing an interpolating family that returns steeply to Newtonian dynamics in high/moderate fields.
+\end{enumerate}
+
+\subsection{Gaia-Calibrated Triple Baseline and Likelihoods}
+Undetected hierarchical triples ($M_1, M_2$ with a close hidden companion $M_3$) inflate observed wide-binary velocities via both extra gravitating mass and photocenter wobble \citep{Banik2024,Boufourou2026}. We simulate $250{,}000$ log-uniform-importance-weighted hierarchical triples matching the \citet{MoeDiStefano2017} and \citet{Tokovinin2014} inner period and mass-ratio distributions. Candidate triples are forwarded through realistic photocenter shift, proper-motion/parallax baseline smearing over $T_{\mathrm{DR3}} = 34\,\mathrm{months}$ or $T_{\mathrm{DR4}} = 66\,\mathrm{months}$, and all astrometric cuts (RUWE, photometric CMD excess, $\mathrm{IPD}$, and DR4 NSS orbital-astrometric/acceleration detectability thresholds). Under the 66-month DR4 veto model, $43.6\%$ of simulated triples survive detection (down from $59.6\%$ at DR3), with an undetected median inner-binary velocity perturbation of $0.350\,\mathrm{km\,s^{-1}}$.
+
+Our primary estimator fits the binned 2D $(r_{\mathrm{sky}}, \tilde{v})$ counts over $7 \times 100$ cells via a Poisson mixture log-likelihood:
+\begin{equation}
+\label{eq:likelihood}
+\begin{split}
+P(r,\tilde{v} \mid \boldsymbol{\theta}) &= \bigl[1 - p_{\mathrm{ch}}(r)\bigr]\Bigl[(1 - f_{\mathrm{tr}})\bigl[(1-\alpha_{\mathrm{grav}})P_{\mathrm{N}} \\
+&\quad + \alpha_{\mathrm{grav}} P_{\mathrm{alt}}\bigr] + f_{\mathrm{tr}}\,P_{\mathrm{triple}}(r,\tilde{v})\Bigr] \\
+&\quad + p_{\mathrm{ch}}(r)\,P_{\mathrm{chance}}(r,\tilde{v}),
+\end{split}
+\end{equation}
+profiling out $(f_{\mathrm{tr}}, \gamma_e, f_{\mathrm{chance},10\mathrm{kAU}})$ at each $\alpha_{\mathrm{grav}} \in [-0.25, 1.30]$ after measurement-noise convolution. Alongside this full 2D fit, we pre-registered three complementary estimators: (1) Boufourou-style control ($0.5$--$2\,\mathrm{kAU}$) vs.\ test ($2$--$30\,\mathrm{kAU}$) naive-median, tail-truncated ($\tilde{v} \le 1.5$), and full-mixture $\gamma$ estimates \citep{Boufourou2026}; (2) Chae-style per-$\log_{10} g_N$ bins ($[-11.5,-10.0]$, $[-10.0,-9.0]$, $[-9.0,-7.5]$) reporting raw medians, core-truncated medians, and per-bin mixture likelihood $\gamma_g$ fits; and (3) 3D dual-RV $\Gamma \equiv \log_{10}\sqrt{g_{\mathrm{obs}}/g_N}$ relative to a noise-matched Newtonian 3D Monte Carlo baseline, evaluated both unclipped ($\tilde{v}_{\mathrm{3D}} \le 5.0$) and clipped ($\tilde{v}_{\mathrm{3D}} \le 2.0$), plus a separation-binned transition onset scan across total-mass bins $[0.5, 1.1]\,M_\odot$ and $[1.5, 2.8]\,M_\odot$.
+
+\subsection{Stage 1 Mock Validation and DR3 Calibration}
+Prior to freezing \texttt{FREEZE\_LOCK.json}, all estimators passed all six Stage 1 mock gates across four $N=15{,}000$ synthetic populations (Table~\ref{tab:mocks}). Crucially, in the Newtonian population contaminated with $f_{\mathrm{tr}}=0.25$ triples, naive medians manufacture $\gamma_{\mathrm{naive}} = 1.220 \pm 0.036$, whereas the 2D likelihood and mixture estimator recover $\alpha_{\mathrm{grav}} = +0.013^{+0.047}_{-0.060}$ ($\hat{f}_{\mathrm{tr}}=0.250$) and $\gamma_{\mathrm{mix}} = 0.982^{+0.011}_{-0.016}$, confirming complete bias removal. Applying the frozen pipeline to Gaia DR3 ($N=8{,}601$ strict pairs within $200\,\mathrm{pc}$) yields $\alpha_{\mathrm{grav}} = -0.025^{+0.052}_{-0.115}$ ($z_{\mathrm{Newton}}=-0.25$, $z_{\mathrm{MOND}}=-10.18$, $\hat{f}_{\mathrm{tr}} = 0.203$, $\gamma_e = 1.838$, $1.236$ deviance per cell) and replicates $\gamma_{\mathrm{naive}} = 1.103 \pm 0.078 \to \gamma_{\mathrm{mix}} = 0.998^{+0.024}_{-0.029}$. Across all nine DR3 sensitivity ablations, $\alpha_{\mathrm{grav}}$ spans $-0.063$ to $0.000$ ($z_{\mathrm{MOND}} = -7.70$ to $-11.60$).
+
+\begin{table*}[t]
+\centering
+\caption{Stage 1 blind mock validation across four $N=15{,}000$ synthetic populations (before freezing \texttt{FREEZE\_LOCK.json}). Naive median estimators reproduce triple-induced pseudo-anomalies in Newtonian mocks, while the 2D and per-$g_N$ mixture likelihoods recover ground truth.}
+\label{tab:mocks}
+\adjustbox{max width=\textwidth}{\input{generated/table_mocks.tex}}
+\end{table*}
+
+\section{Unblinded Gaia DR4 Results}
+\label{sec:results}
+
+\subsection{Co-Primary Six-Model 2D Likelihood Fits}
+\label{sec:models}
+
+Unblinding Gaia DR4 yields $10{,}476$ strict clean wide binaries within $200\,\mathrm{pc}$ ($+21.8\%$ over DR3, with $337$ 3D dual-RV pairs and $58$ gold pairs at $\sigma_{v,\mathrm{3D}} \le 0.20\,\mathrm{km\,s^{-1}}$) and $14{,}991$ pairs within $250\,\mathrm{pc}$ ($344$ 3D dual-RV pairs). Chance-alignment rates measured from shifted-sky mocks remain negligible at $0.24\%$ ($200\,\mathrm{pc}$) and $0.17\%$ ($250\,\mathrm{pc}$). Triple contamination inferred by the 2D likelihood drops by nearly a factor of two relative to DR3, from $\hat{f}_{\mathrm{tr}} = 0.203$ (DR3) to $0.104$ ($200\,\mathrm{pc}$ DR4) and $0.128$ ($250\,\mathrm{pc}$ DR4), while Poisson deviance improves from $1.236$ to $1.145$ ($200\,\mathrm{pc}$) and $1.152$ ($250\,\mathrm{pc}$) per nonzero cell.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig1_vtilde_distributions.pdf}
+\caption{Projected normalized sky-velocity distributions $\tilde{v} \equiv v_{\mathrm{sky}}/v_{\mathrm{circ}}$ in the high-acceleration control bin ($0.5$--$2.0\,\mathrm{kAU}$, left) and the deep Galactic-EFE test bin ($10$--$30\,\mathrm{kAU}$, right) for the Gaia DR4 $200\,\mathrm{pc}$ sample (filled bars) compared with Gaia DR3 (dotted step histogram). Curves show Pure Newtonian binaries (dashed black), Pure Simple QUMOND binaries (dash-dotted vermilion), and the DR4 best-fit mixture likelihood model ($\alpha_{\mathrm{grav}}=+0.188$, $\hat{f}_{\mathrm{tr}}=0.104$, solid teal). DR4 suppresses the $\tilde{v} > 1.5$ tail at $10$--$30\,\mathrm{kAU}$ by roughly half ($11.3\% \to 5.8\%$) while retaining a mild shift between Newton and Simple QUMOND.}
+\label{fig:vtilde}
+\end{figure*}
+
+Figure~\ref{fig:vtilde} compares the DR3 and DR4 $\tilde{v}$ distributions in the control ($0.5$--$2.0\,\mathrm{kAU}$) and deep-EFE ($10$--$30\,\mathrm{kAU}$) bins against theoretical templates, and Figure~\ref{fig:profiles} shows the resulting 2D profile likelihoods and six-model constraints (tabulated in Table~\ref{tab:models}).
+
+Across both co-primary volumes, classical EFE-screened MOND models predicting $+16$--$19\%$ boosts are decisively excluded:
+\begin{itemize}
+  \item \emph{Simple QUMOND:} $\alpha_{\mathrm{grav}} = +0.188^{+0.068}_{-0.063}$ at $200\,\mathrm{pc}$ ($z_{\mathrm{Newton}} = +3.00$, $z_{\mathrm{MOND}} = -10.79$) and $+0.175^{+0.059}_{-0.055}$ at $250\,\mathrm{pc}$ ($z_{\mathrm{N}} = +3.16$, $z_{\mathrm{MOND}} = -12.69$). Simple AQUAL shifts $\alpha_{\mathrm{grav}}$ modestly to $+0.200$ ($200\,\mathrm{pc}$, $z_{\mathrm{MOND}} = -10.34$) and $+0.188$ ($250\,\mathrm{pc}$, $z_{\mathrm{MOND}} = -12.16$).
+  \item \emph{MLS QUMOND/AQUAL:} $\alpha_{\mathrm{grav}} = +0.250^{+0.077}_{-0.080}$ at $200\,\mathrm{pc}$ ($z_{\mathrm{N}} = +3.27$, $z_{\mathrm{MOND}} = -8.82$) and $+0.250^{+0.069}_{-0.069}$ at $250\,\mathrm{pc}$ ($z_{\mathrm{N}} = +3.73$, $z_{\mathrm{MOND}} = -10.11$), with MLS AQUAL at $+0.263$ ($z_{\mathrm{MOND}} = -8.31$ and $-9.52$).
+  \item \emph{Standard ($n=2$) QUMOND \& Fast-Return QUMOND:} Because these steeper interpolating functions produce smaller velocity shifts under the Galactic EFE ($\Delta v = +3.6\%$ and $+1.3\%$), the data have lower discriminating power: Standard $n=2$ yields $\alpha_{\mathrm{grav}} = +0.625^{+0.238}_{-0.238}$ ($z_{\mathrm{N}}=+2.64$, $z_{\mathrm{M}}=-1.57$ at $200\,\mathrm{pc}$; $z_{\mathrm{N}}=+3.01$, $z_{\mathrm{M}}=-1.80$ at $250\,\mathrm{pc}$), while Fast-return QUMOND gives $+0.250^{+0.268}_{-0.260}$ ($z_{\mathrm{N}}=+0.97$, $z_{\mathrm{M}}=-2.83$) at $200\,\mathrm{pc}$ and $+0.325^{+0.230}_{-0.227}$ ($z_{\mathrm{N}}=+1.43$, $z_{\mathrm{M}}=-2.94$) at $250\,\mathrm{pc}$.
+\end{itemize}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig2_profile_likelihoods.pdf}
+\caption{Left: 2D Poisson profile log-likelihood $\Delta\ln\mathcal{L}(\alpha_{\mathrm{grav}})$ for Simple QUMOND comparing Gaia DR3 $200\,\mathrm{pc}$ (dotted gray), DR4 $200\,\mathrm{pc}$ (solid blue), and DR4 $250\,\mathrm{pc}$ (dash-dotted teal). Horizontal lines mark $1\sigma$ ($\Delta\ln\mathcal{L}=-0.5$) and $3\sigma$ ($-4.5$) thresholds. Right: Summary of $\alpha_{\mathrm{grav}}$ across all six pre-registered interpolating functions and QUMOND/AQUAL variants.}
+\label{fig:profiles}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\caption{Pre-registered 2D mixture likelihood results across all six gravity hypotheses for Gaia DR4 ($200\,\mathrm{pc}$ and $250\,\mathrm{pc}$) alongside the Gaia DR3 Simple QUMOND calibration.}
+\label{tab:models}
+\adjustbox{max width=\textwidth}{\input{generated/table_models.tex}}
+\end{table*}
+
+\subsection{Acceleration-Binned 2D and 3D Dual-RV Estimators}
+\label{sec:chae}
+
+Table~\ref{tab:chae} and Figure~\ref{fig:chae} summarize the acceleration-binned 2D and 3D diagnostics. In the Boufourou separation split ($r_{\mathrm{sky}} > 2\,\mathrm{kAU}$, $g_N < 2 \times 10^{-10}\,\mathrm{m\,s^{-2}}$ vs.\ $0.5$--$2\,\mathrm{kAU}$ control), the naive median squared velocity ratio yields $\gamma_{\mathrm{naive}} = 1.122 \pm 0.049$ ($200\,\mathrm{pc}$) and $1.113 \pm 0.038$ ($250\,\mathrm{pc}$), falling to $\gamma_{\mathrm{trunc}} = 1.047 \pm 0.045$ ($1.047 \pm 0.034$ at $250\,\mathrm{pc}$) upon truncating $\tilde{v} \le 1.5$ and $\gamma_{\mathrm{mix}} = 1.058^{+0.022}_{-0.015}$ ($200\,\mathrm{pc}$) and $1.065^{+0.013}_{-0.018}$ ($250\,\mathrm{pc}$) under full triple-chance mixture fitting.
+
+In Chae-style per-$\log_{10} g_N$ acceleration bins at $200\,\mathrm{pc}$, the raw low-acceleration median ($g_N < 10^{-10}\,\mathrm{m\,s^{-2}}$, $N=861$) gives $\gamma_g = 1.234 \pm 0.084$, which drops to $\gamma_g = 1.126$ under $\tilde{v} \le 1.5$ truncation and $\gamma_{g,\mathrm{mix}} = 1.103^{+0.032}_{-0.033}$ ($\hat{f}_{\mathrm{tr}}=0.119$) in forward mixture modeling ($1.110^{+0.035}_{-0.030}$ at $250\,\mathrm{pc}$, $N=1{,}138$), excluding the Simple QUMOND asymptote ($\gamma_g = 1.423$) at $>9\sigma$. Notably, the high-acceleration Newtonian control bin ($\log_{10} g_N \ge -9.0$, $N=6{,}912$) yields $\gamma_{g,\mathrm{mix}} = 1.050^{+0.014}_{-0.012}$ ($1.035^{+0.015}_{-0.010}$ at $250\,\mathrm{pc}$) while raw medians sit at $1.000$ by construction, indicating a mild residual $\sim 3$--$5\%$ variance excess in the core relative to the nominal DR4 triple template even where modified gravity predicts zero effect.
+
+The DR4 3D dual-RV subsample reveals extreme sensitivity to unbound/hierarchical outliers (Figure~\ref{fig:chae}, right). At $\sigma_{v,\mathrm{3D}} \le 0.30\,\mathrm{km\,s^{-1}}$ ($200\,\mathrm{pc}$), the high-acceleration control bin ($N=218$) sits strictly at Newton ($\Gamma = -0.016 \pm 0.020$, clipped $-0.020$) and the transition bin ($N=73$) at $+0.063 \pm 0.032$ ($+0.062$ clipped; Gold $\sigma_{v,\mathrm{3D}} \le 0.20$: $+0.059 \pm 0.058$ unclipped, $+0.042$ clipped). In the low-acceleration bin ($N=29$), the unclipped statistic gives $\Gamma = +0.293 \pm 0.068$; however, 10 of those 29 systems lie at $\tilde{v}_{\mathrm{3D}} > 2.0$ (beyond the parabolic escape limit $\sqrt{2}$ for bound Keplerian binaries). Clipping the bound 3D regime ($\tilde{v}_{\mathrm{3D}} \le 2.0$, $N=19$) collapses the low-acceleration anomaly by $7\times$ to $\Gamma_{\mathrm{clip}} = +0.043 \pm 0.068$ ($+0.042$ at $250\,\mathrm{pc}$), completely consistent with Newtonian gravity.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig3_gamma_vs_gn.pdf}
+\caption{Left: Effective gravity ratio $\gamma_g \equiv G_{\mathrm{eff}}/G$ across three Newtonian acceleration bins in Gaia DR4 ($200\,\mathrm{pc}$ and $250\,\mathrm{pc}$). Naive medians (vermilion squares) are biased upward by residual high-velocity systems, whereas core truncation (purple triangles) and forward mixture likelihoods (teal circles, navy diamonds) fall well below the Simple QUMOND asymptote ($1.423$). Right: 3D dual-RV anomaly $\Gamma \equiv \log_{10}\sqrt{g_{\mathrm{obs}}/g_N}$ relative to a noise-matched Newtonian Monte Carlo baseline; the low-acceleration excess at $N=29$ ($\Gamma=+0.293$) collapses to $+0.043$ when the 10 tail outliers with $\tilde{v}_{\mathrm{3D}} > 2.0$ are removed.}
+\label{fig:chae}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\caption{Acceleration-binned 2D and 3D dual-RV gravity estimators across Gaia DR3 and DR4.}
+\label{tab:chae}
+\adjustbox{max width=\textwidth}{\input{generated/table_chae_boufourou.tex}}
+\end{table*}
+
+\subsection{Mass-Binned Transition Onset Scan}
+Pre-registered separation scans searching for an abrupt step change in $\tilde{v}(r_{\mathrm{sky}})$ independently within two total-mass bins ($[0.5, 1.1]\,M_\odot$, $N=4{,}937$, median $0.84\,M_\odot$; and $[1.5, 2.8]\,M_\odot$, $N=2{,}260$, median $1.77\,M_\odot$; $200\,\mathrm{pc}$) detect no significant onset transition in either mass bin (\texttt{NO\_ONSET\_DETECTED}, $\Delta\chi^2 = 0.0$ over null in both $200\,\mathrm{pc}$ and $250\,\mathrm{pc}$). Consistent with the smooth 2D profile likelihoods, the data exhibit no sharp threshold feature in projected separation in either mass regime.
+
+\subsection{Pre-Registered Sensitivity Ablations}
+Table~\ref{tab:ablations} and the left panel of Figure~\ref{fig:ablations} present all 12 pre-registered DR4 ablations anchored to Simple QUMOND at $200\,\mathrm{pc}$. Removing all DR4 NSS and caution-flag vetoes (\texttt{no\_dr4\_nss\_veto}, $N=11{,}428$) nearly doubles the apparent signal to $\alpha_{\mathrm{grav}} = +0.350^{+0.062}_{-0.063}$ ($z_{\mathrm{Newton}} = +6.05$, $\gamma_{\mathrm{mix}} = 1.095$), demonstrating directly that unvetoed DR4 internal/triple companions mimic a strong modified-gravity signal even in the $66$-month dataset.
+
+Conversely, adding the four supplemental \texttt{\_supp} NSS catalogs and restricting RV goodness-of-fit to $\texttt{rv\_renormalised\_gof} \le 5.0$ (\texttt{ultra\_clean\_supp\_rv}, $N=10{,}097$) tightens the sample further down to $\alpha_{\mathrm{grav}} = +0.163^{+0.065}_{-0.067}$ ($z_{\mathrm{Newton}} = +2.51$, $z_{\mathrm{MOND}} = -10.97$, $\gamma_{\mathrm{mix}} = 1.050$). Across all 11 NSS-vetoed ablations (spanning $d < 150\,\mathrm{pc}$, loose $\mathrm{RUWE}<1.4$ at $250\,\mathrm{pc}$, $\pm 10\%$ Galactic EFE perturbations, initial $a = r_{\mathrm{3D}}$, removing 3D perspective corrections, cubic $M_G$--mass calibration, and free eccentricity slope $\gamma_e(r)$), $\alpha_{\mathrm{grav}}$ remains bounded between $+0.163$ and $+0.263$ while Simple QUMOND is excluded at $7.9\sigma$--$12.8\sigma$.
+
+\begin{table*}[t]
+\centering
+\caption{Pre-registered DR4 sensitivity ablations evaluated with Simple QUMOND ($200\,\mathrm{pc}$ baseline unless noted).}
+\label{tab:ablations}
+\adjustbox{max width=\textwidth}{\input{generated/table_ablations.tex}}
+\end{table*}
+
+\subsection{Star-by-Star DR3-to-DR4 Longitudinal Audit}
+\label{sec:longitudinal}
+
+Cross-matching the $8{,}601$ strict DR3 pairs star-by-star into Gaia DR4 matches $7{,}834$ identical component pairs ($91.08\%$, with the remainder absent from the $250\,\mathrm{pc}$ cone or resolved/updated in DR4) and reduces median normalized velocity errors by a factor of three ($\sigma_{\tilde{v},4}/\sigma_{\tilde{v},3} = 0.333$). Table~\ref{tab:longitudinal} and Figure~\ref{fig:longitudinal} show that the probability of a previously ``clean'' DR3 pair acquiring a DR4 multiplicity or astrometric-noise veto rises steeply and monotonically across DR3 velocity strata:
+\begin{itemize}
+  \item \emph{Keplerian core ($\tilde{v}_3 \le 1.0$, $N=7{,}157$):} $10.09\%$ flagged in DR4 ($6.26\%$ internal NSS).
+  \item \emph{Transition wing ($1.0 < \tilde{v}_3 \le 1.5$, $N=540$):} $16.11\%$ flagged in DR4 ($9.63\%$ internal NSS).
+  \item \emph{High-velocity tail ($\tilde{v}_3 > 1.5$, $N=137$):} $49.64\%$ flagged in DR4, comprising $33.58\%$ internal NSS companions, $8.76\%$ partner-aware triple links, and $20.44\%$ degraded $\mathrm{RUWE}/\mathrm{AEN}$.
+\end{itemize}
+Among pairs surviving all DR4 vetoes ($N=6{,}957$), individual $\tilde{v}$ values remain tightly centered on the 1:1 line ($\mathrm{median}\,\Delta\tilde{v} = +0.0028$), whereas newly exposed NSS/triple pairs drop visibly from the DR3 $\tilde{v} > 1.5$ tail down into $\tilde{v}_4 \approx 0.2$--$1.2$ once DR4 66-month parallax and proper-motion baselines resolve or absorb photocentre wobble.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig4_dr3_dr4_longitudinal.pdf}
+\caption{Star-by-star longitudinal tracking of $7{,}834$ Gaia DR3 ``clean'' wide binaries into DR4. Left: Cumulative percentage newly flagged by DR4 internal NSS orbits/accelerations (vermilion), additional partner-aware resolved/multiplicity triples (orange), and degraded RUWE/AEN/flags (navy) across DR3 velocity strata. Nearly half ($49.6\%$) of the DR3 high-velocity tail ($\tilde{v}_3 > 1.5$) is directly exposed as contaminated in DR4. Right: DR4 vs.\ DR3 $\tilde{v}$ migration showing a $3\times$ improvement in precision and high-$\tilde{v}$ outlier collapse.}
+\label{fig:longitudinal}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\caption{Star-by-star DR3-to-DR4 longitudinal audit across DR3 velocity strata ($7{,}834$ of $8{,}601$ strict DR3 pairs matched).}
+\label{tab:longitudinal}
+\adjustbox{max width=\textwidth}{\input{generated/table_longitudinal.tex}}
+\end{table*}
+
+\section{Post-Unblinding Systematic Diagnostics}
+\label{sec:diagnostics}
+
+While Gaia DR4 unambiguously rules out classical MOND enhancements ($\alpha_{\mathrm{grav}} = 1$ rejected at $> 10\sigma$), the unblinded Simple QUMOND MLEs sit $+3.00\sigma$ ($200\,\mathrm{pc}$) and $+3.16\sigma$ ($250\,\mathrm{pc}$) above $\alpha_{\mathrm{grav}} = 0$, whereas our Stage 1 DR3 calibration sat at $-0.25\sigma$. To determine whether this $+3\sigma$ offset reflects an astrophysical gravitational transition or sample/modeling systematics, we conducted post-unblinding stratified fits on the $200\,\mathrm{pc}$ DR4 sample (explicitly separated from the pre-registered primary tests; Table~\ref{tab:postdiag} and Figure~\ref{fig:ablations}, right).
+
+\subsection{Bright-Star Control Bin and DR3-Matched Subsample}
+Splitting the $200\,\mathrm{pc}$ DR4 catalog by whether a pair was already present in our strict DR3 catalog ($N=6{,}424$) vs.\ newly admitted in DR4 ($N=4{,}052$) reveals a striking dichotomy:
+\begin{itemize}
+  \item \emph{Previously clean DR3 pairs re-measured in DR4 ($N=6{,}424$):} $\alpha_{\mathrm{grav}} = +0.038^{+0.084}_{-0.105}$ ($z_{\mathrm{Newton}} = +0.43$, $z_{\mathrm{MOND}} = -9.38$), with control-bin median $\tilde{v}_{\mathrm{ctrl}} = 0.537$ and wide-bin median $\tilde{v}_{\mathrm{wide}} = 0.540$ (ratio $1.006$).
+  \item \emph{DR4-only pairs newly entering the strict sample ($N=4{,}052$):} $\alpha_{\mathrm{grav}} = +0.300^{+0.099}_{-0.103}$ ($z_{\mathrm{Newton}} = +3.11$, $z_{\mathrm{MOND}} = -6.20$), with $\tilde{v}_{\mathrm{ctrl}} = 0.521$ and $\tilde{v}_{\mathrm{wide}} = 0.571$ (ratio $1.095$), higher fitted $\hat{f}_{\mathrm{tr}} = 0.119$, and fainter median magnitude ($\max G = 15.95$).
+\end{itemize}
+
+Even more strikingly, stratifying by apparent brightness shows that the $80\%$ faint majority ($\max G \ge 13.5$, $N=8{,}382$, median $M_{\mathrm{tot}}=1.00\,M_\odot$) yields $\alpha_{\mathrm{grav}} = +0.088^{+0.079}_{-0.069}$ ($z_{\mathrm{Newton}} = +1.26$, $z_{\mathrm{MOND}} = -10.53$, wide/control ratio $1.042$), fully consistent with Newtonian dynamics within $1.3\sigma$. By contrast, the $20\%$ bright minority ($\max G < 13.5$, $N=2{,}094$, median $M_{\mathrm{tot}}=1.74\,M_\odot$) jumps to $\alpha_{\mathrm{grav}} = +0.475^{+0.150}_{-0.137}$ ($z_{\mathrm{Newton}} = +3.70$, $z_{\mathrm{MOND}} = -3.35$). Inspection of the raw medians explains why: at wide separations ($5$--$30\,\mathrm{kAU}$), bright and faint pairs have nearly identical velocity medians ($\tilde{v}_{\mathrm{wide}} = 0.565$ vs.\ $0.563$), whereas in the Newtonian control bin ($0.5$--$2\,\mathrm{kAU}$), bright massive pairs drop sharply to $\tilde{v}_{\mathrm{ctrl}} = 0.493$ ($\hat{\gamma}_e = 2.05$, vs.\ $1.54$ for faint pairs).
+
+This behavior is directly opposite to a universal acceleration-dependent gravity modification (where lower-mass, lower-acceleration pairs should depart most strongly from Newton; splitting by mass gives indistinguishable $\alpha_{\mathrm{grav}} = +0.188$ for $M_{\mathrm{tot}} \ge 1.1\,M_\odot$ and $+0.213$ for $M_{\mathrm{tot}} < 1.1\,M_\odot$). Instead, it points to bright-star / turnoff mass-luminosity biases (evolved subgiants biasing $\hat{M}_{\mathrm{tot}}$ high and $\tilde{v}_{\mathrm{ctrl}}$ low, or magnitude-dependent RUWE/blending differences at $1$--$5\,\mathrm{arcsec}$ separations), coupled with higher residual multiplicity among newly added low-S/N DR4 systems ($\max G \approx 16$).
+
+\subsection{High-Acceleration Baseline and Triple Residuals}
+Two additional post-unblinding clues reinforce a residual-systematic interpretation. First, in the Chae-style per-$g_N$ mixture fits (Table~\ref{tab:chae}), the high-acceleration control bin ($\log_{10} g_N \ge -9.0$, where every MOND theory converges to Newton) yields $\gamma_{g,\mathrm{mix}} = 1.050^{+0.014}_{-0.012}$ ($200\,\mathrm{pc}$) and $1.035^{+0.015}_{-0.010}$ ($250\,\mathrm{pc}$), accounting for nearly half of the apparent $+1.103$ low-acceleration value. Second, tightening the DR4 NSS/RV vetoes (\texttt{ultra\_clean\_supp\_rv}) systematically lowers $\alpha_{\mathrm{grav}}$ from $+0.350$ (no NSS veto) $\to +0.188$ (primary NSS) $\to +0.163$ (primary + supplemental NSS + RV GOF $\le 5$), showing a clear downward trajectory as more unresolved companions are removed. Modeling the unresolved triple population at $66\,\mathrm{months}$ without over-subtraction via simplified 2D astrometric RUWE thresholds remains sensitive to bright-vs-faint Gaia DR4 detection efficiency curves.
+
+\subsection{Orbit-Bank Resolution Floor for Weak-Boost Models}
+Finally, the $1.5 \times 10^6$-orbit template bank imposes a numerical floor of $\sim 0.8\%$ in the control-to-wide $\tilde{v}$ median ratio across finite bins. For models predicting $\sim 16$--$19\%$ velocity shifts (Simple and MLS QUMOND/AQUAL), this numerical jitter is negligible ($< 5\%$ of the signal), allowing $\sim 10\sigma$--$13\sigma$ discrimination. For weak-boost phenomenological curves whose EFE-screened shift is only $+1.3\%$ (\texttt{qumond\_fast}), $\alpha_{\mathrm{grav}} = 1$ approaches the resolution floor of a 2D binned template test, explaining the wide $\pm 0.27$ profile uncertainty ($z_{\mathrm{M}} = -2.83$ at $200\,\mathrm{pc}$, $-2.94$ at $250\,\mathrm{pc}$). Evaluating subtle $\sim 1\%$--$3\%$ hypotheses conclusively will require semi-analytic or dedicated ultra-high-$N$ orbit integration matched specifically to bright-free, evolved-star-free DR4 control samples.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig5_ablations_diagnostics.pdf}
+\caption{Left: Pre-registered Simple QUMOND $\alpha_{\mathrm{grav}}$ constraints across all 12 DR4 sensitivity ablations. Omitting DR4 NSS/source vetoes (vermilion) inflates $\alpha_{\mathrm{grav}}$ to $+0.350$ ($+6.05\sigma$), while all 11 NSS-vetoed ablations remain tightly clustered between $+0.163$ and $+0.263$, excluding Simple QUMOND at $7.9\sigma$--$12.8\sigma$. Right: Post-unblinding stratified fits on the $200\,\mathrm{pc}$ sample revealing that the DR3-matched subsample ($+0.038$) and faint pairs ($\max G \ge 13.5$, $+0.088$) are consistent with Newton, while the positive pull traces to bright pairs ($\max G < 13.5$) with a sub-thermal control bin ($\tilde{v}_{\mathrm{ctrl}} = 0.493$) and newly admitted DR4-only pairs.}
+\label{fig:ablations}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\caption{Post-unblinding stratified Simple QUMOND diagnostics on the $200\,\mathrm{pc}$ Gaia DR4 catalog (distinct from the pre-registered tests in Tables~\ref{tab:models}--\ref{tab:ablations}).}
+\label{tab:postdiag}
+\adjustbox{max width=\textwidth}{\input{generated/table_post_unblind_diag.tex}}
+\end{table*}
+
+\section{Conclusions}
+\label{sec:conclusions}
+
+We carried out a pre-registered, cryptographically locked six-model wide-binary gravity test on the 66-month Gaia DR4 catalog across two co-primary Solar-neighborhood volumes ($10{,}476$ strict pairs within $200\,\mathrm{pc}$; $14{,}991$ pairs within $250\,\mathrm{pc}$) vetted against 11 DR4 Non-Single-Star tables. Our principal conclusions are:
+
+\begin{enumerate}
+  \item \emph{Strong exclusion of classical MOND boosts:} Simple QUMOND is excluded at $10.79\sigma$ ($200\,\mathrm{pc}$: $\alpha_{\mathrm{grav}} = +0.188^{+0.068}_{-0.063}$) and $12.69\sigma$ ($250\,\mathrm{pc}$: $\alpha_{\mathrm{grav}} = +0.175^{+0.059}_{-0.055}$), and MLS QUMOND/AQUAL are excluded at $8.3\sigma$--$10.1\sigma$. No mass-independent or fixed-separation transition onset is detected in either $[0.5, 1.1]\,M_\odot$ or $[1.5, 2.8]\,M_\odot$ bins.
+  \item \emph{DR4 exposes hidden triples driving the DR3 tail:} Star-by-star tracking of $7{,}834$ DR3 ``clean'' wide binaries into DR4 achieves a $3\times$ gain in velocity precision ($\sigma_4/\sigma_3 = 0.333$) and proves that $49.6\%$ of pairs in the DR3 high-velocity tail ($\tilde{v}_3 > 1.5$) carry DR4 multiplicity or astrometric-noise vetoes ($33.6\%$ internal NSS), compared with $10.1\%$ in the Keplerian core. Omitting DR4 NSS vetoes nearly doubles $\alpha_{\mathrm{grav}}$ from $+0.188$ to $+0.350$ ($+6.05\sigma$).
+  \item \emph{Consistency across 2D, mixture, and clipped 3D estimators:} Forward mixture modeling yields $\gamma_g = 1.103^{+0.032}_{-0.033}$ at $\log_{10} g_N < -10$, while the apparent $+0.293$ unclipped 3D dual-RV anomaly ($N=29$) collapses to $+0.043 \pm 0.068$ once 10 $\tilde{v}_{\mathrm{3D}} > 2.0$ tail outliers are excluded.
+  \item \emph{Origin of the $+3.0\sigma$ residual:} Post-unblinding diagnostics show that the $80\%$ faint majority ($\max G \ge 13.5$, $\alpha_{\mathrm{grav}}=+0.088$, $z_{\mathrm{N}}=+1.26$) and pairs previously vetted in DR3 ($N=6{,}424$, $\alpha_{\mathrm{grav}}=+0.038^{+0.084}_{-0.105}$, $z_{\mathrm{N}}=+0.43$) sit solidly at Newtonian gravity, whereas bright massive pairs ($\max G < 13.5$, $\tilde{v}_{\mathrm{ctrl}} = 0.493$) and newly admitted DR4-only systems drive the residual offset. Future DR4 studies should calibrate bright-star turnoff masses and magnitude-dependent NSS completeness before interpreting percent-level residuals relative to Newtonian dynamics.
+\end{enumerate}
+
+\section*{Data and Code Availability}
+All Gaia DR3 and DR4 data were obtained from the European Space Agency Gaia Archive (\url{https://gea.esac.esa.int/tap-server/tap}). The complete pre-registered pipeline, cryptographic protocol freeze (\texttt{FREEZE\_LOCK.json}, SHA-256 \texttt{b8662b55960dca6639c128e667136604} \texttt{cd0e4c551a7592abeb3b7933a3cd29d7}), TAP query provenance manifests, Stage 1 validation reports, Stage 2 unblinded outputs, and paper figure-generation scripts are maintained in the analysis repository (\texttt{wb\_gravity}, \texttt{protocol-v1.5-frozen}).
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}
