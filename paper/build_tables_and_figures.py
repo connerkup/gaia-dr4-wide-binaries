@@ -22,6 +22,7 @@ if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
 from wb_gravity.blinding import assert_dr4_unblinded  # noqa: E402
+from wb_gravity.catalog import G_AU_MSUN_KMS2, estimate_masses  # noqa: E402
 from wb_gravity.estimators import fit_banik_2d_likelihood  # noqa: E402
 from wb_gravity.gravity_models import (  # noqa: E402
     NU_REGISTRY,
@@ -142,24 +143,75 @@ def compute_post_unblind_diagnostics(
     m2 = dr4_200["mass_2"].to_numpy(dtype=float)
     q = np.minimum(m1, m2) / np.maximum(m1, m2)
 
-    specs = [
-        ("in_DR3", "DR4 pairs also in DR3 strict sample", in_dr3),
-        ("new_in_DR4", "DR4-only pairs (newly passing quality/SNR)", ~in_dr3),
-        ("bright_Gmax<13.5", r"Bright pairs ($\max G < 13.5$)", gmax < 13.5),
-        ("faint_Gmax>=13.5", r"Faint pairs ($\max G \ge 13.5$)", gmax >= 13.5),
-        ("Gmax>=15.0", r"Low-SNR tail ($\max G \ge 15.0$)", gmax >= 15.0),
-        ("mass>=1.1", r"Higher mass ($M_{\mathrm{tot}} \ge 1.1\,M_\odot$)", dr4_200["mass_tot"].to_numpy() >= 1.1),
-        ("mass<1.1", r"Lower mass ($M_{\mathrm{tot}} < 1.1\,M_\odot$)", dr4_200["mass_tot"].to_numpy() < 1.1),
-        ("ruwe<1.05", r"Tighter RUWE ($\max\,\mathrm{RUWE} < 1.05$)", ruwe_max < 1.05),
-        ("non_twins_q<0.85", r"Non-twins ($q < 0.85$)", q < 0.85),
-        ("twins_q>=0.95", r"Equal-mass twins ($q \ge 0.95$)", q >= 0.95),
-        ("bright_non_twins_q<0.85", r"Bright non-twins ($\max G < 13.5,\, q < 0.85$)", (gmax < 13.5) & (q < 0.85)),
-        ("faint_non_twins_q<0.85", r"Faint non-twins ($\max G \ge 13.5,\, q < 0.85$)", (gmax >= 13.5) & (q < 0.85)),
+    def _recalibrate(df: pd.DataFrame, apply_plx_bias: bool = False, apply_dust_ag: bool = False):
+        out = df.copy()
+        mg1 = df["M_G_1"].to_numpy(dtype=float)
+        mg2 = df["M_G_2"].to_numpy(dtype=float)
+        if apply_plx_bias:
+            b1 = np.where(np.isfinite(df["tentative_parallax_bias_1"]), df["tentative_parallax_bias_1"], 0.0)
+            b2 = np.where(np.isfinite(df["tentative_parallax_bias_2"]), df["tentative_parallax_bias_2"], 0.0)
+            p1 = df["parallax_1"].to_numpy(dtype=float) - b1
+            p2 = df["parallax_2"].to_numpy(dtype=float) - b2
+            w1 = 1.0 / np.maximum(df["parallax_error_1"].to_numpy(dtype=float), 1.0e-6) ** 2
+            w2 = 1.0 / np.maximum(df["parallax_error_2"].to_numpy(dtype=float), 1.0e-6) ** 2
+            p_sys = (w1 * p1 + w2 * p2) / (w1 + w2)
+            d_scale = df["parallax_sys"].to_numpy(dtype=float) / p_sys
+            out["dist_pc"] = df["dist_pc"].to_numpy(dtype=float) * d_scale
+            out["r_sky_au"] = df["r_sky_au"].to_numpy(dtype=float) * d_scale
+            out["r_sky_kau"] = df["r_sky_kau"].to_numpy(dtype=float) * d_scale
+            out["v_sky_kms"] = df["v_sky_kms"].to_numpy(dtype=float) * d_scale
+            mg1 = df["phot_g_mean_mag_1"].to_numpy(dtype=float) + 5.0 * np.log10(p_sys / 100.0)
+            mg2 = df["phot_g_mean_mag_2"].to_numpy(dtype=float) + 5.0 * np.log10(p_sys / 100.0)
+        if apply_dust_ag:
+            ag = np.minimum(
+                0.04 * (out["dist_pc"].to_numpy(dtype=float) / 100.0) / np.maximum(np.sin(np.deg2rad(np.abs(df["b_1"].to_numpy(dtype=float)))), 0.25),
+                0.30,
+            )
+            mg1 = mg1 - ag
+            mg2 = mg2 - ag
+        m1_c, _ = estimate_masses(mg1, df["bp_rp_1"].to_numpy(dtype=float))
+        m2_c, _ = estimate_masses(mg2, df["bp_rp_2"].to_numpy(dtype=float))
+        mt_c = m1_c + m2_c
+        out["mass_1"] = m1_c
+        out["mass_2"] = m2_c
+        out["mass_tot"] = mt_c
+        out["v_circ_kms"] = np.sqrt(G_AU_MSUN_KMS2 * mt_c / out["r_sky_au"].to_numpy(dtype=float))
+        out["v_tilde"] = out["v_sky_kms"].to_numpy(dtype=float) / out["v_circ_kms"].to_numpy(dtype=float)
+        out["sigma_v_tilde"] = df["sigma_v_tilde"].to_numpy(dtype=float) * (out["v_tilde"].to_numpy(dtype=float) / np.maximum(df["v_tilde"].to_numpy(dtype=float), 1.0e-6))
+        valid = np.isfinite(mt_c) & np.isfinite(out["v_tilde"]) & (out["r_sky_kau"] >= 0.5) & (out["r_sky_kau"] <= 30.0) & (out["v_tilde"] <= 5.0)
+        return out.loc[valid].reset_index(drop=True), valid
+
+    df_plx, m_plx = _recalibrate(dr4_200, apply_plx_bias=True, apply_dust_ag=False)
+    df_ag, m_ag = _recalibrate(dr4_200, apply_plx_bias=False, apply_dust_ag=True)
+    df_both, m_both = _recalibrate(dr4_200, apply_plx_bias=True, apply_dust_ag=True)
+    q_both = np.minimum(df_both["mass_1"].to_numpy(), df_both["mass_2"].to_numpy()) / np.maximum(df_both["mass_1"].to_numpy(), df_both["mass_2"].to_numpy())
+    df_both_nt = df_both.loc[q_both < 0.85].reset_index(drop=True)
+    gmax_both_nt = np.maximum(df_both_nt["phot_g_mean_mag_1"].to_numpy(), df_both_nt["phot_g_mean_mag_2"].to_numpy())
+
+    unified_specs = [
+        (key, label, dr4_200.loc[mask].reset_index(drop=True), gmax[mask])
+        for key, label, mask in [
+            ("in_DR3", "DR4 pairs also in DR3 strict sample", in_dr3),
+            ("new_in_DR4", "DR4-only pairs (newly passing quality/SNR)", ~in_dr3),
+            ("bright_Gmax<13.5", r"Bright pairs ($\max G < 13.5$)", gmax < 13.5),
+            ("faint_Gmax>=13.5", r"Faint pairs ($\max G \ge 13.5$)", gmax >= 13.5),
+            ("Gmax>=15.0", r"Low-SNR tail ($\max G \ge 15.0$)", gmax >= 15.0),
+            ("mass>=1.1", r"Higher mass ($M_{\mathrm{tot}} \ge 1.1\,M_\odot$)", dr4_200["mass_tot"].to_numpy() >= 1.1),
+            ("mass<1.1", r"Lower mass ($M_{\mathrm{tot}} < 1.1\,M_\odot$)", dr4_200["mass_tot"].to_numpy() < 1.1),
+            ("ruwe<1.05", r"Tighter RUWE ($\max\,\mathrm{RUWE} < 1.05$)", ruwe_max < 1.05),
+            ("non_twins_q<0.85", r"Non-twins ($q < 0.85$)", q < 0.85),
+            ("twins_q>=0.95", r"Equal-mass twins ($q \ge 0.95$)", q >= 0.95),
+            ("bright_non_twins_q<0.85", r"Bright non-twins ($\max G < 13.5,\, q < 0.85$)", (gmax < 13.5) & (q < 0.85)),
+            ("faint_non_twins_q<0.85", r"Faint non-twins ($\max G \ge 13.5,\, q < 0.85$)", (gmax >= 13.5) & (q < 0.85)),
+        ]
+    ] + [
+        ("plx_bias_corr", r"Parallax bias corrected ($\varpi - \Delta\varpi_{\mathrm{bias}}$)", df_plx, gmax[m_plx]),
+        ("dust_AG_3D", r"3D dust extinction corrected ($A_G \approx 0.09\,\mathrm{mag}$)", df_ag, gmax[m_ag]),
+        ("plx_bias_dust_nontwins", r"Plx bias + 3D $A_G$ + non-twins ($q < 0.85$)", df_both_nt, gmax_both_nt),
     ]
 
     rows: List[Dict[str, Any]] = []
-    for key, label, mask in specs:
-        sub = dr4_200.loc[mask].reset_index(drop=True)
+    for key, label, sub, gmax_sub in unified_specs:
         fit = fit_banik_2d_likelihood(sub, tpl, tr4, bg_200, cfg, gravity_model="mond_simple")
         r_sub = sub["r_sky_kau"].to_numpy(dtype=float)
         vt_sub = sub["v_tilde"].to_numpy(dtype=float)
@@ -173,7 +225,7 @@ def compute_post_unblind_diagnostics(
                 "label": label,
                 "n_pairs": int(len(sub)),
                 "median_mass_msun": float(sub["mass_tot"].median()),
-                "median_gmax": float(np.median(gmax[mask])),
+                "median_gmax": float(np.median(gmax_sub)),
                 "n_ctrl": int(ctrl_m.sum()),
                 "ctrl_vtilde_med": ctrl_med,
                 "n_wide": int(wide_m.sum()),
@@ -695,7 +747,7 @@ def build_figures(
 
     # --- Figure 5: Pre-registered ablations vs Post-unblinding stratified diagnostics ---
     ab_list = dr4_rep["ablations_200pc"]
-    fig, (axA, axD) = plt.subplots(1, 2, figsize=(11.0, 5.4), sharex=True)
+    fig, (axA, axD) = plt.subplots(1, 2, figsize=(11.2, 6.0), sharex=True)
     ya = np.arange(len(ab_list))
     cols_a = [C_VERMILION if a["ablation"] == "no_dr4_nss_veto" else C_NAVY for a in ab_list]
     for i, a in enumerate(ab_list):
@@ -710,7 +762,9 @@ def build_figures(
 
     yd = np.arange(len(diag_rows))
     cols_d = [
-        C_TEAL if ("in_DR3" in r["key"] or "faint" in r["key"]) else (C_ORANGE if r["key"] == "twins_q>=0.95" else C_NAVY)
+        C_TEAL
+        if ("in_DR3" in r["key"] or "faint" in r["key"] or r["key"] == "plx_bias_dust_nontwins")
+        else (C_ORANGE if r["key"] == "twins_q>=0.95" else C_NAVY)
         for r in diag_rows
     ]
     for i, r in enumerate(diag_rows):
