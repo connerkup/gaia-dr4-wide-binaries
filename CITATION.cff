@@ -7,7 +7,7 @@ authors:
     email: connerkup@gmail.com
     orcid: "https://orcid.org/0009-0006-2869-8764"
 type: software
-version: "2.0.0"
+version: "2.0.1"
 date-released: "2026-12-07"
 license: MIT
 repository-code: "https://github.com/connerkup/gaia-dr4-wide-binaries"
@@ -18,5 +18,6 @@ preferred-citation:
     - family-names: Kupferberg
       given-names: Conner
       email: connerkup@gmail.com
+      orcid: "https://orcid.org/0009-0006-2869-8764"
   year: 2026
   url: "https://github.com/connerkup/gaia-dr4-wide-binaries"
