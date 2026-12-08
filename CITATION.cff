@@ -5,6 +5,7 @@ authors:
   - family-names: Kupferberg
     given-names: Conner
     email: connerkup@gmail.com
+    orcid: "https://orcid.org/0009-0006-2869-8764"
 type: software
 version: "2.0.0"
 date-released: "2026-12-07"

@@ -1,6 +1,7 @@
 # Gaia DR4 Wide-Binary Gravity Test (`wb-gravity`)
 
 [![CI](https://github.com/connerkup/gaia-dr4-wide-binaries/actions/workflows/ci.yml/badge.svg)](https://github.com/connerkup/gaia-dr4-wide-binaries/actions/workflows/ci.yml)
+[![ORCID](https://img.shields.io/badge/ORCID-0009--0006--2869--8764-A6CE39)](https://orcid.org/0009-0006-2869-8764)
 
 Standalone, blinded, two-stage pipeline testing weak-field gravity in Solar-neighborhood wide binaries (`0.5-30 kAU`) across Newtonian gravity and six MOND/QUMOND/AQUAL models using Gaia DR3 (Stage 1 calibration) and Gaia DR4 (Stage 2 evaluation + 11 Non-Single-Star companion catalogs).
 
