@@ -2,22 +2,22 @@
 \toprule
 Selection stage & DR3 (200\,pc) & DR4 (200\,pc) & DR4 (250\,pc) \\
 \midrule
-Initial TAP star query ($d<250\,$pc, $|b|>15^\circ$, $G<17$) & 1,458,103 & 1,434,629 & 1,434,629 \\
+Initial Gaia Archive query ($d<250\,$pc, $|b|>15^\circ$, $G<17$) & 1,458,103 & 1,434,629 & 1,434,629 \\
 Sample distance horizon ($d<200$ or $250\,$pc) & 921,211 & 916,251 & 1,434,629 \\
-Spatial candidate pairs ($r_{\mathrm{sky}} \in [0.25, 45]\,$kAU eq.) & 511,799 & 547,105 & 1,059,030 \\
-Parallax consistency ($|\Delta\varpi| < 2\sigma_{\Delta\varpi}$) & 50,758 & 45,810 & 69,771 \\
+Initial sky-position pair matches ($r_{\mathrm{sky}} \le 34.5\,$kAU) & 511,799 & 547,105 & 1,059,030 \\
+Parallax consistency ($|\Delta\varpi| \le \sqrt{9\sigma_{\Delta\varpi}^2+\Delta\varpi_{\mathrm{depth}}^2}$, $[0.425,34.5]\,$kAU) & 50,758 & 45,810 & 69,771 \\
 Fiducial projected separation ($0.5 \le r_{\mathrm{sky}} \le 30\,$kAU) & 34,107 & 34,239 & 50,266 \\
-No resolved third neighbor ($<5\,$arcsec or $1.2\,r_{\mathrm{sky}}$) & 28,118 & 24,775 & 37,639 \\
+Resolved companion isolation ($<5''$ or $\max(2 r_{\mathrm{sky}}, 30'')$) & 28,118 & 24,775 & 37,639 \\
 Parallax S/N $\varpi/\sigma_\varpi \ge 20$ (both stars) & 27,543 & 24,583 & 37,238 \\
 Renormalized unit weight error $\mathrm{RUWE} < 1.2$ & 16,192 & 15,859 & 23,862 \\
 $\mathrm{AEN} < 1\,$mas, $N_{\mathrm{vis}}\ge 8$, $\mathrm{IPD}\le 2$ & 15,415 & 15,342 & 22,885 \\
-DR4 caution flags (unreliable / blended / SB2) & 15,415 & 15,245 & 22,762 \\
+DR4 caution flags (astrometry / blending / double-lined) & 15,415 & 15,245 & 22,762 \\
 DR4 NSS internal-companion veto (5 tables) & 15,415 & 14,479 & 21,796 \\
 DR4 partner-aware resolved/multiplicity triple veto & 15,415 & 13,916 & 20,927 \\
-Main-sequence $|\Delta M_G| < 0.8\,$mag \& $C^*$ excess filter & 11,967 & 10,859 & 15,888 \\
+Main-sequence $|\Delta M_G| < 0.8\,$mag \& BP/RP flux excess \citep{Evans2018} & 11,967 & 10,859 & 15,888 \\
 Velocity precision ($\sigma_{\tilde{v}}\le 0.06$, $\sigma_{v}\le 0.10\,\mathrm{km\,s^{-1}}$, $\tilde{v}\le 5$) & 8,601 & 10,476 & 14,991 \\
 \midrule
-Shifted-sky chance pairs ($\pm 1.5^\circ$ RA) & 32 (0.19\%) & 50 (0.24\%) & 52 (0.17\%) \\
+Shifted-sky chance pairs (10 RA shifts; per-catalog rate) & 14 (0.016\%) & 29 (0.028\%) & 44 (0.029\%) \\
 3D dual-RV subsample ($\sigma_{v,\mathrm{3D}}\le 0.30\,\mathrm{km\,s^{-1}}$) & 182 & 337 & 344 \\
 \bottomrule
 \end{tabular}
