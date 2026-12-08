@@ -19,19 +19,20 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def main() -> int:
     config = json.loads((ROOT / "config" / "protocol_v1.json").read_text(encoding="utf-8"))
-    tmpl_cache = ROOT / "results" / "templates" / "templates_v1_ge.npz"
+    tmpl_cache = ROOT / "results" / "templates" / "templates_v2_crn_ge.npz"
     templates = build_template_bank(config, cache_path=tmpl_cache)
 
     r_edges = np.asarray(templates["r_edges_kau"], dtype=float)
     vt_edges = np.asarray(templates["vt_edges"], dtype=float)
     triple_pdf, trip_diag = load_or_build_triple_pdf(
-        ROOT / "results" / "templates" / "triple_pdf_dr3.npz",
+        ROOT / "results" / "templates" / "triple_pdf_dr3_v2.npz",
         config,
         r_edges,
         vt_edges,
         dr4_mode=False,
         n_triples=250_000,
         seed_offset=199,
+        dist_max_pc=200.0,
     )
 
     report = run_mock_suite(templates, triple_pdf, config)

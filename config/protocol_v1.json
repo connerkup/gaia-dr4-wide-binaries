@@ -1,5 +1,6 @@
 {
-  "protocol_version": "v1",
+  "protocol_version": "v2.0-post-audit",
+  "pre_registered_v1p5_root_sha256": "b8662b55960dca6639c128e667136604cd0e4c551a7592abeb3b7933a3cd29d7",
   "download_distance_max_pc": 250.0,
   "distance_max_pc": 200.0,
   "co_primary_distances_pc": [200.0, 250.0],
@@ -53,18 +54,18 @@
     "mond_mls": {
       "label": "MLS QUMOND",
       "a_m_s2": 1.2e-10,
-      "v_boost_delta": 0.145
+      "v_boost_delta": 0.1701
     },
     "mond_mls_aqual": {
       "label": "MLS AQUAL",
       "a_m_s2": 1.2e-10,
       "formulation": "aqual",
-      "v_boost_delta": 0.138
+      "v_boost_delta": 0.1622
     },
     "mond_standard": {
       "label": "Standard n=2 QUMOND",
       "a_m_s2": 1.2e-10,
-      "v_boost_delta": 0.119
+      "v_boost_delta": 0.0356
     },
     "qumond_fast": {
       "label": "Fast-return phenomenological QUMOND",

@@ -105,3 +105,39 @@ def test_nu_standard_limits_and_aqual_boost_ratio() -> None:
     asy = analytic_asymptotes(nu_simple, a0, g_ne)
     ratio = (asy["v_boost_aqual"] - 1.0) / (asy["v_boost_qumond"] - 1.0)
     assert 0.94 < ratio < 0.98
+
+    # Curl-free phantom-rescaled AQUAL field matches Banik Eq. 38 asymptote at large r
+    c_aq = (asy["eta_inf_aqual"] - 1.0) / (asy["eta_inf_qumond"] - 1.0)
+    field_aq = QumondAxisymmetricField(nu_simple, a0, g_ne, phantom_scale=c_aq)
+    mu = np.linspace(-1.0, 1.0, 2001)
+    r = 30.0
+    pos = np.column_stack([r * np.sqrt(1.0 - mu**2), np.zeros_like(mu), r * mu])
+    acc = field_aq.accel_cartesian(pos)
+    r_hat = pos / r
+    eta_num = float((-np.sum(acc * r_hat, axis=-1) * (r**2)).mean())
+    assert abs(eta_num - asy["eta_inf_aqual"]) < 3e-3
+
+
+def test_crn_matched_verlet_qumond_fast_ordering() -> None:
+    a0 = 1.2e-10
+    g_e = 1.785 * a0
+    r_edges = np.array([0.5, 2.0, 6.0, 30.0])
+    vt_edges = np.linspace(0.0, 5.0, 101)
+
+    field_n = QumondAxisymmetricField(nu_newton, a0, g_e)
+    pn, _ = integrate_qumond_orbits(
+        field_n, a0, 8000, 1.6, r_edges, vt_edges, np.random.default_rng(777), m_tot_msun="empirical"
+    )
+    a_f = 8.4521e-11
+    g_ne_f = solve_newtonian_external_field(nu_qumond_fast, a_f, g_e)
+    field_f = QumondAxisymmetricField(nu_qumond_fast, a_f, g_ne_f)
+    pf, _ = integrate_qumond_orbits(
+        field_f, a_f, 8000, 1.6, r_edges, vt_edges, np.random.default_rng(777), m_tot_msun="empirical"
+    )
+
+    med_n = [float(np.interp(0.5, np.concatenate([[0.0], np.cumsum(pn[b])]), vt_edges)) for b in range(3)]
+    med_f = [float(np.interp(0.5, np.concatenate([[0.0], np.cumsum(pf[b])]), vt_edges)) for b in range(3)]
+    ratio_ctrl = med_f[0] / med_n[0]
+    ratio_wide = med_f[2] / med_n[2]
+    assert 0.996 <= ratio_ctrl <= 1.005
+    assert 1.005 <= ratio_wide <= 1.022

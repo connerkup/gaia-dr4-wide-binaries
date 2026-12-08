@@ -46,18 +46,19 @@ def main() -> int:
     bg = pd.read_parquet(bg_path) if bg_path.is_file() else None
     stars = pd.read_parquet(dr3_dir / "dr3_sources_250pc.parquet")
 
-    templates = build_template_bank(config, cache_path=ROOT / "results" / "templates" / "templates_v1_ge.npz")
+    templates = build_template_bank(config, cache_path=ROOT / "results" / "templates" / "templates_v2_crn_ge.npz")
     r_edges = np.asarray(templates["r_edges_kau"], dtype=float)
     vt_edges = np.asarray(templates["vt_edges"], dtype=float)
 
     triple_pdf, trip_diag = load_or_build_triple_pdf(
-        ROOT / "results" / "templates" / "triple_pdf_dr3.npz",
+        ROOT / "results" / "templates" / "triple_pdf_dr3_v2.npz",
         config,
         r_edges,
         vt_edges,
         dr4_mode=False,
         n_triples=250_000,
         seed_offset=199,
+        dist_max_pc=200.0,
     )
 
     model_fits: Dict[str, Dict[str, Any]] = {}
@@ -88,7 +89,7 @@ def main() -> int:
         "sigma_v_over_vc_max": 0.10,
         "bp_rp_excess_filter": False,
     }
-    p_loose, _ = find_wide_binaries(stars, loose_cfg, apply_perspective=True, ml_method="pecaut_mamajek")
+    p_loose, _ = find_wide_binaries(stars, loose_cfg, apply_perspective=True, ml_method="pecaut_mamajek", apply_dr4_source_flags=False)
     ab_specs = [
         ("baseline_200pc_strict", pairs, templates),
         ("loose_250pc_ruwe1p4", p_loose, templates),
@@ -97,21 +98,23 @@ def main() -> int:
     for fac in config["galactic_efe"]["sensitivity_factors"]:
         t_efe = build_template_bank(
             config,
-            cache_path=ROOT / "results" / "templates" / f"templates_v1_efe_{fac:.1f}.npz",
+            cache_path=ROOT / "results" / "templates" / f"templates_v2_crn_efe_{fac:.1f}.npz",
             efe_factor=float(fac),
+            models_to_build=("mond_simple",),
         )
         ab_specs.append((f"efe_x{fac:.1f}", pairs, t_efe))
 
     t_ic_a = build_template_bank(
         config,
-        cache_path=ROOT / "results" / "templates" / "templates_v1_ic_sep_a.npz",
+        cache_path=ROOT / "results" / "templates" / "templates_v2_crn_ic_sep_a.npz",
         ic_mode="IC_SEPARATION_A",
+        models_to_build=("mond_simple",),
     )
     ab_specs.append(("ic_separation_a", pairs, t_ic_a))
 
-    p_no_persp, _ = find_wide_binaries(stars, config, apply_perspective=False, ml_method="pecaut_mamajek")
+    p_no_persp, _ = find_wide_binaries(stars, config, apply_perspective=False, ml_method="pecaut_mamajek", apply_dr4_source_flags=False)
     ab_specs.append(("no_perspective_corr", p_no_persp, templates))
-    p_cubic, _ = find_wide_binaries(stars, config, apply_perspective=True, ml_method="banik_cubic")
+    p_cubic, _ = find_wide_binaries(stars, config, apply_perspective=True, ml_method="banik_cubic", apply_dr4_source_flags=False)
     ab_specs.append(("banik_cubic_ml", p_cubic, templates))
 
     for label, p_sub, t_sub in ab_specs:

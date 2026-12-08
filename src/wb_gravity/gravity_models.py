@@ -148,6 +148,7 @@ class QumondAxisymmetricField:
         n_s: int = 240,
         n_mu_gauss: int = 64,
         l_max: int = 12,
+        phantom_scale: float = 1.0,
     ) -> None:
         self.nu = nu
         self.a_scale = float(a_scale)
@@ -155,50 +156,56 @@ class QumondAxisymmetricField:
         self.xe = float(g_ne / a_scale)
         self.s_min = s_min
         self.s_max = s_max
+        self.phantom_scale = float(phantom_scale)
+        self._is_newton = (nu is nu_newton) or (abs(self.phantom_scale) < 1e-12)
 
         s = np.logspace(math.log10(s_min), math.log10(s_max), n_s)
-        mu_g, w_mu = leggauss(n_mu_gauss)
-        ss, mm = np.meshgrid(s, mu_g, indexing="ij")
-        rho = _phantom_density(nu, self.xe, ss, mm)
-
-        ls = np.arange(l_max + 1)
-        p_g = np.array([eval_legendre(int(ell), mu_g) for ell in ls])
-        rho_l = (2.0 * ls[:, None] + 1.0) / 2.0 * (p_g @ (rho * w_mu).T)
-
-        d = math.log(s[1] / s[0])
-        q = s[0] / s[1]
-        qin = q ** (ls + 1.0)
-        qout = q ** ls.astype(float)
-        r2 = rho_l * (s**2)
-        a_in = np.zeros_like(r2)
-        a_out = np.zeros_like(r2)
-        for i in range(1, n_s):
-            a_in[:, i] = qin * a_in[:, i - 1] + 0.5 * d * (r2[:, i - 1] * qin + r2[:, i])
-        for i in range(n_s - 2, -1, -1):
-            a_out[:, i] = qout * a_out[:, i + 1] + 0.5 * d * (r2[:, i] + r2[:, i + 1] * qout)
-
-        c = (-1.0 / (2.0 * ls + 1.0))[:, None]
-        psi_l = c * (a_in + a_out)
-        dpsi_l = (c / s) * (-(ls[:, None] + 1.0) * a_in + ls[:, None] * a_out)
-
-        # Precompute total internal field (Newtonian + phantom) on regular (lns, mu) spline grid
         mu_reg = np.linspace(-1.0, 1.0, 121)
-        p_reg = np.array([eval_legendre(int(ell), mu_reg) for ell in ls])  # (L, M)
-        # dP_l/dmu via recurrence: (1-mu^2) P'_l = l (P_{l-1} - mu P_l)
-        dp_dtheta = np.zeros_like(p_reg)
-        sin_reg = np.sqrt(np.clip(1.0 - mu_reg**2, 0.0, None))
-        for ell in range(1, l_max + 1):
-            # -sin(theta) * dP_l/dmu = -l/sin(theta) * (P_{l-1} - mu P_l)
-            # At poles sin_reg == 0, dP_l/dtheta == 0
-            mask = sin_reg > 1e-8
-            dp_dtheta[ell, mask] = (
-                -ell / sin_reg[mask] * (p_reg[ell - 1, mask] - mu_reg[mask] * p_reg[ell, mask])
-            )
 
-        # Phantom radial and polar fields: grad psi = (dpsi/ds) r_hat + (1/s dpsi/dtheta) theta_hat
-        gr_ph = dpsi_l.T @ p_reg  # (n_s, n_mu_reg)
-        gt_ph = (psi_l / s[None, :]).T @ dp_dtheta
-        psi_grid = psi_l.T @ p_reg
+        if self._is_newton:
+            gr_ph = np.zeros((n_s, len(mu_reg)), dtype=float)
+            gt_ph = np.zeros((n_s, len(mu_reg)), dtype=float)
+            psi_grid = np.zeros((n_s, len(mu_reg)), dtype=float)
+            self.eta_inf_qumond = 1.0
+        else:
+            mu_g, w_mu = leggauss(n_mu_gauss)
+            ss, mm = np.meshgrid(s, mu_g, indexing="ij")
+            rho = _phantom_density(nu, self.xe, ss, mm)
+
+            ls = np.arange(l_max + 1)
+            p_g = np.array([eval_legendre(int(ell), mu_g) for ell in ls])
+            rho_l = (2.0 * ls[:, None] + 1.0) / 2.0 * (p_g @ (rho * w_mu).T)
+
+            d = math.log(s[1] / s[0])
+            q = s[0] / s[1]
+            qin = q ** (ls + 1.0)
+            qout = q ** ls.astype(float)
+            r2 = rho_l * (s**2)
+            a_in = np.zeros_like(r2)
+            a_out = np.zeros_like(r2)
+            for i in range(1, n_s):
+                a_in[:, i] = qin * a_in[:, i - 1] + 0.5 * d * (r2[:, i - 1] * qin + r2[:, i])
+            for i in range(n_s - 2, -1, -1):
+                a_out[:, i] = qout * a_out[:, i + 1] + 0.5 * d * (r2[:, i] + r2[:, i + 1] * qout)
+
+            c = (-1.0 / (2.0 * ls + 1.0))[:, None]
+            psi_l = c * (a_in + a_out)
+            dpsi_l = (c / s) * (-(ls[:, None] + 1.0) * a_in + ls[:, None] * a_out)
+
+            p_reg = np.array([eval_legendre(int(ell), mu_reg) for ell in ls])
+            dp_dtheta = np.zeros_like(p_reg)
+            sin_reg = np.sqrt(np.clip(1.0 - mu_reg**2, 0.0, None))
+            for ell in range(1, l_max + 1):
+                mask = sin_reg > 1e-8
+                dp_dtheta[ell, mask] = (
+                    -ell / sin_reg[mask] * (p_reg[ell - 1, mask] - mu_reg[mask] * p_reg[ell, mask])
+                )
+
+            gr_ph = self.phantom_scale * (dpsi_l.T @ p_reg)
+            gt_ph = self.phantom_scale * ((psi_l / s[None, :]).T @ dp_dtheta)
+            psi_grid = self.phantom_scale * (psi_l.T @ p_reg)
+            asy = analytic_asymptotes(nu, a_scale, g_ne)
+            self.eta_inf_qumond = 1.0 + self.phantom_scale * (asy["eta_inf_qumond"] - 1.0)
 
         gr_tot = -1.0 / (s[:, None] ** 2) + gr_ph
         phi_tot = -1.0 / s[:, None] - psi_grid
@@ -216,9 +223,6 @@ class QumondAxisymmetricField:
         self._spline_gr = RectBivariateSpline(lns, mu_reg, gr_tot, kx=3, ky=3)
         self._spline_gt = RectBivariateSpline(lns, mu_reg, gt_ph, kx=3, ky=3)
         self._spline_phi = RectBivariateSpline(lns, mu_reg, phi_tot, kx=3, ky=3)
-
-        asy = analytic_asymptotes(nu, a_scale, g_ne)
-        self.eta_inf_qumond = asy["eta_inf_qumond"]
 
     def _interp_uniform(self, grid: np.ndarray, lns_val: np.ndarray, mu_val: np.ndarray) -> np.ndarray:
         """Fast vectorized bilinear interpolation on the uniform (lns, mu_reg) grid."""
@@ -238,6 +242,8 @@ class QumondAxisymmetricField:
     def potential(self, r: np.ndarray, mu: np.ndarray) -> np.ndarray:
         """Total internal potential Phi_int(r, mu) in units G*M=1, r_M=1."""
         r_safe = np.maximum(r, 1e-7)
+        if self._is_newton:
+            return -1.0 / r_safe
         r_clip = np.clip(r_safe, self.s_min, self.s_max)
         mu_clip = np.clip(mu, -1.0, 1.0)
         phi = np.array(self._spline_phi.ev(np.log(r_clip), mu_clip), dtype=float, copy=True)
@@ -253,6 +259,8 @@ class QumondAxisymmetricField:
         """Compute 3D acceleration vector (N, 3) for positions (N, 3) in r_M=1 units."""
         r = np.linalg.norm(pos, axis=-1)
         r_safe = np.maximum(r, 1e-7)
+        if self._is_newton:
+            return -pos / (r_safe[:, None] ** 3)
         mu = np.clip(pos[..., 2] / r_safe, -1.0, 1.0)
         lns = np.log(np.clip(r_safe, self.s_min, self.s_max))
 
@@ -402,158 +410,190 @@ def integrate_qumond_orbits(
     r_sky_edges_kau: np.ndarray,
     v_tilde_edges: np.ndarray,
     rng: np.random.Generator,
-    m_tot_msun: float = 1.5,
+    m_tot_msun: float | str = "empirical",
     a_au_bounds: Tuple[float, float] = (150.0, 120000.0),
     ic_mode: str = "IC_GEOMETRY",
-    n_steps: int = 240,
-    n_snapshots: int = 12,
+    n_steps: int = 300,
+    n_snapshots: int = 24,
     a_slope: float = DEFAULT_A_SLOPE,
+    chunk_size: int = 50_000,
 ) -> Tuple[np.ndarray, Dict[str, float]]:
     """Integrate 3D orbits in full QUMOND multipole field via symplectic Velocity Verlet.
 
     If ``gamma_e`` is a 1D array of eccentricity indices, integrates a single uniform-eccentricity
     ensemble and importance-reweights to produce templates for every ``gamma_e`` in one pass.
+    Supports chunked execution to keep memory bounded for large ``n_orbits`` ensembles.
     """
-    r_m_au = math.sqrt(G_SI * (m_tot_msun * MSUN_KG) / a_scale_m_s2) / AU_M
     multi_gamma = isinstance(gamma_e, np.ndarray)
     e_max = E_MAX
-
+    n_r = len(r_sky_edges_kau) - 1
+    n_v = len(v_tilde_edges) - 1
     if multi_gamma:
-        ecc = rng.uniform(0.0, e_max, size=n_orbits)
+        hists_total = np.zeros((len(gamma_e), n_r, n_v), dtype=float)
     else:
-        u_e = rng.uniform(0.0, 1.0, size=n_orbits)
-        ecc = e_max * (u_e ** (1.0 / (1.0 + float(gamma_e))))
-
-    a_au = np.exp(rng.uniform(math.log(a_au_bounds[0]), math.log(a_au_bounds[1]), size=n_orbits))
-    w_a_base = (a_au / a_au_bounds[0]) ** (a_slope + 1.0)
-    a_dim = a_au / r_m_au
-
-    if ic_mode == "IC_GEOMETRY":
-        mean_anom = rng.uniform(0.0, 2.0 * np.pi, size=n_orbits)
-        E = solve_kepler_mean_anomaly(mean_anom, ecc)
-        cos_e, sin_e = np.cos(E), np.sin(E)
-        r_rel = 1.0 - ecc * cos_e
-        sq1e = np.sqrt(1.0 - ecc**2)
-        pos_orb = np.stack([cos_e - ecc, sq1e * sin_e, np.zeros_like(E)], axis=-1) * a_dim[:, None]
-        vel_orb = np.stack([-sin_e, sq1e * cos_e, np.zeros_like(E)], axis=-1) / (
-            r_rel[:, None] * np.sqrt(a_dim)[:, None]
-        )
-    elif ic_mode == "IC_SEPARATION_A":
-        pos_orb = np.stack([a_dim, np.zeros(n_orbits), np.zeros(n_orbits)], axis=-1)
-        v_circ = 1.0 / np.sqrt(a_dim)
-        sgn = rng.choice([-1.0, 1.0], size=n_orbits)
-        vel_orb = np.stack([sgn * ecc * v_circ, np.sqrt(1.0 - ecc**2) * v_circ, np.zeros(n_orbits)], axis=-1)
-    else:
-        raise ValueError(f"Unknown ic_mode: {ic_mode}")
-
-    R = _random_rotation_matrices(rng, n_orbits)
-    pos = np.einsum("nij,nj->ni", R, pos_orb)
-    vel = np.einsum("nij,nj->ni", R, vel_orb)
-
-    r0 = np.linalg.norm(pos, axis=-1)
-    a0_vec = field.accel_cartesian(pos)
-    eta_loc = np.clip(-np.einsum("ni,ni->n", a0_vec, pos) * r0, 1.0, 3.0)
-    vel *= np.sqrt(eta_loc)[:, None]
-
-    t_total = 1.2 * (2.0 * np.pi * (a_dim**1.5) / np.sqrt(eta_loc))
-    dt_macro = t_total / n_steps
+        hist_total = np.zeros((n_r, n_v), dtype=float)
 
     def _energy(p: np.ndarray, v: np.ndarray) -> np.ndarray:
         rr = np.linalg.norm(p, axis=-1)
         mu = np.clip(p[:, 2] / np.maximum(rr, 1e-7), -1.0, 1.0)
         return 0.5 * np.sum(v * v, axis=-1) + field.potential(rr, mu)
 
-    e_init = _energy(pos, vel)
     snap_steps = set(np.linspace(n_steps // 5, n_steps, n_snapshots, dtype=int).tolist())
+    nonfinite_total = 0
+    rel_err_chunks: List[np.ndarray] = []
+    r_m_au_med = float("nan")
 
-    all_r_sky: List[np.ndarray] = []
-    all_vt: List[np.ndarray] = []
-    all_ecc: List[np.ndarray] = []
-    all_wa: List[np.ndarray] = []
-    acc = field.accel_cartesian(pos)
+    remaining = int(n_orbits)
+    while remaining > 0:
+        k = min(int(chunk_size), remaining)
+        remaining -= k
 
-    for step in range(1, n_steps + 1):
-        r_cur = np.linalg.norm(pos, axis=-1)
-        dt_safe = 0.04 * (np.maximum(r_cur, 1e-4) ** 1.5)
-        m1 = dt_macro <= dt_safe
-        if np.any(m1):
-            dt1 = dt_macro[m1, None]
-            vel[m1] += 0.5 * dt1 * acc[m1]
-            pos[m1] += dt1 * vel[m1]
-            acc[m1] = field.accel_cartesian(pos[m1])
-            vel[m1] += 0.5 * dt1 * acc[m1]
+        if multi_gamma:
+            ecc = rng.uniform(0.0, e_max, size=k)
+        else:
+            u_e = rng.uniform(0.0, 1.0, size=k)
+            ecc = e_max * (u_e ** (1.0 / (1.0 + float(gamma_e))))
 
-        idx_hard = np.where(~m1)[0]
-        if len(idx_hard) > 0:
-            t_rem = dt_macro[idx_hard].copy()
-            dt_orig = dt_macro[idx_hard]
-            p_h = pos[idx_hard].copy()
-            v_h = vel[idx_hard].copy()
-            a_h = acc[idx_hard].copy()
-            iters = 0
-            while len(idx_hard) > 0 and iters < 400:
-                iters += 1
-                rh = np.linalg.norm(p_h, axis=-1)
-                dth = np.minimum(t_rem, 0.03 * (np.maximum(rh, 1e-4) ** 1.5))
-                v_h += 0.5 * dth[:, None] * a_h
-                p_h += dth[:, None] * v_h
-                a_h = field.accel_cartesian(p_h)
-                v_h += 0.5 * dth[:, None] * a_h
-                t_rem -= dth
-                done = t_rem <= 1e-12 * dt_orig
-                if np.any(done):
-                    pos[idx_hard[done]] = p_h[done]
-                    vel[idx_hard[done]] = v_h[done]
-                    acc[idx_hard[done]] = a_h[done]
-                    keep = ~done
-                    idx_hard = idx_hard[keep]
-                    t_rem = t_rem[keep]
-                    dt_orig = dt_orig[keep]
-                    p_h = p_h[keep]
-                    v_h = v_h[keep]
-                    a_h = a_h[keep]
+        a_au = np.exp(rng.uniform(math.log(a_au_bounds[0]), math.log(a_au_bounds[1]), size=k))
+        w_a_base = (a_au / a_au_bounds[0]) ** (a_slope + 1.0)
+
+        if isinstance(m_tot_msun, str):
+            if m_tot_msun != "empirical":
+                raise ValueError(f"Unknown m_tot_msun mode: {m_tot_msun}")
+            m_arr = np.clip(rng.lognormal(mean=math.log(1.13), sigma=0.35, size=k), 0.35, 3.2)
+            r_m_au = np.sqrt(G_SI * (m_arr * MSUN_KG) / a_scale_m_s2) / AU_M
+            r_m_au_med = float(np.median(r_m_au))
+        else:
+            r_m_au = math.sqrt(G_SI * (float(m_tot_msun) * MSUN_KG) / a_scale_m_s2) / AU_M
+            r_m_au_med = float(r_m_au)
+
+        a_dim = a_au / r_m_au
+
+        if ic_mode == "IC_GEOMETRY":
+            mean_anom = rng.uniform(0.0, 2.0 * np.pi, size=k)
+            E = solve_kepler_mean_anomaly(mean_anom, ecc)
+            cos_e, sin_e = np.cos(E), np.sin(E)
+            r_rel = 1.0 - ecc * cos_e
+            sq1e = np.sqrt(1.0 - ecc**2)
+            pos_orb = np.stack([cos_e - ecc, sq1e * sin_e, np.zeros_like(E)], axis=-1) * a_dim[:, None]
+            vel_orb = np.stack([-sin_e, sq1e * cos_e, np.zeros_like(E)], axis=-1) / (
+                r_rel[:, None] * np.sqrt(a_dim)[:, None]
+            )
+        elif ic_mode == "IC_SEPARATION_A":
+            pos_orb = np.stack([a_dim, np.zeros(k), np.zeros(k)], axis=-1)
+            v_circ = 1.0 / np.sqrt(a_dim)
+            sgn = rng.choice([-1.0, 1.0], size=k)
+            vel_orb = np.stack([sgn * ecc * v_circ, np.sqrt(1.0 - ecc**2) * v_circ, np.zeros(k)], axis=-1)
+        else:
+            raise ValueError(f"Unknown ic_mode: {ic_mode}")
+
+        R = _random_rotation_matrices(rng, k)
+        pos = np.einsum("nij,nj->ni", R, pos_orb)
+        vel = np.einsum("nij,nj->ni", R, vel_orb)
+
+        r0 = np.linalg.norm(pos, axis=-1)
+        a0_vec = field.accel_cartesian(pos)
+        eta_loc = np.clip(-np.einsum("ni,ni->n", a0_vec, pos) * r0, 1.0, 3.0)
+        vel *= np.sqrt(eta_loc)[:, None]
+
+        t_total = 2.0 * (2.0 * np.pi * (a_dim**1.5) / np.sqrt(eta_loc))
+        dt_macro = t_total / n_steps
+
+        e_init = _energy(pos, vel)
+        all_r_sky: List[np.ndarray] = []
+        all_vt: List[np.ndarray] = []
+        all_ecc: List[np.ndarray] = []
+        all_wa: List[np.ndarray] = []
+        acc = field.accel_cartesian(pos)
+
+        for step in range(1, n_steps + 1):
+            r_cur = np.linalg.norm(pos, axis=-1)
+            dt_safe = 0.04 * (np.maximum(r_cur, 1e-4) ** 1.5)
+            m1 = dt_macro <= dt_safe
+            if np.any(m1):
+                dt1 = dt_macro[m1, None]
+                vel[m1] += 0.5 * dt1 * acc[m1]
+                pos[m1] += dt1 * vel[m1]
+                acc[m1] = field.accel_cartesian(pos[m1])
+                vel[m1] += 0.5 * dt1 * acc[m1]
+
+            idx_hard = np.where(~m1)[0]
             if len(idx_hard) > 0:
-                pos[idx_hard] = p_h
-                vel[idx_hard] = v_h
-                acc[idx_hard] = a_h
+                t_rem = dt_macro[idx_hard].copy()
+                dt_orig = dt_macro[idx_hard]
+                p_h = pos[idx_hard].copy()
+                v_h = vel[idx_hard].copy()
+                a_h = acc[idx_hard].copy()
+                iters = 0
+                while len(idx_hard) > 0 and iters < 400:
+                    iters += 1
+                    rh = np.linalg.norm(p_h, axis=-1)
+                    dth = np.minimum(t_rem, 0.03 * (np.maximum(rh, 1e-4) ** 1.5))
+                    v_h += 0.5 * dth[:, None] * a_h
+                    p_h += dth[:, None] * v_h
+                    a_h = field.accel_cartesian(p_h)
+                    v_h += 0.5 * dth[:, None] * a_h
+                    t_rem -= dth
+                    done = t_rem <= 1e-12 * dt_orig
+                    if np.any(done):
+                        pos[idx_hard[done]] = p_h[done]
+                        vel[idx_hard[done]] = v_h[done]
+                        acc[idx_hard[done]] = a_h[done]
+                        keep = ~done
+                        idx_hard = idx_hard[keep]
+                        t_rem = t_rem[keep]
+                        dt_orig = dt_orig[keep]
+                        p_h = p_h[keep]
+                        v_h = v_h[keep]
+                        a_h = a_h[keep]
+                if len(idx_hard) > 0:
+                    pos[idx_hard] = p_h
+                    vel[idx_hard] = v_h
+                    acc[idx_hard] = a_h
 
-        if step in snap_steps:
-            r_sky_dim = np.hypot(pos[:, 0], pos[:, 1])
-            v_sky_dim = np.hypot(vel[:, 0], vel[:, 1])
-            all_r_sky.append(r_sky_dim * r_m_au / 1000.0)
-            all_vt.append(v_sky_dim * np.sqrt(np.maximum(r_sky_dim, 1e-12)))
-            all_ecc.append(ecc)
-            all_wa.append(w_a_base)
+            if step in snap_steps:
+                r_sky_dim = np.hypot(pos[:, 0], pos[:, 1])
+                v_sky_dim = np.hypot(vel[:, 0], vel[:, 1])
+                all_r_sky.append(r_sky_dim * r_m_au / 1000.0)
+                all_vt.append(v_sky_dim * np.sqrt(np.maximum(r_sky_dim, 1e-12)))
+                all_ecc.append(ecc)
+                all_wa.append(w_a_base)
 
-    e_final = _energy(pos, vel)
-    nonfinite = int((~np.isfinite(pos).all(axis=-1) | ~np.isfinite(vel).all(axis=-1)).sum())
-    rel_err = np.abs(e_final - e_init) / np.maximum(np.abs(e_init), 1e-9)
-    median_dE = float(np.nanmedian(rel_err))
+        e_final = _energy(pos, vel)
+        nonfinite_total += int((~np.isfinite(pos).all(axis=-1) | ~np.isfinite(vel).all(axis=-1)).sum())
+        rel_err_chunks.append(np.abs(e_final - e_init) / np.maximum(np.abs(e_init), 1e-9))
 
-    r_sky_cat = np.concatenate(all_r_sky)
-    vt_cat = np.concatenate(all_vt)
-    ecc_cat = np.concatenate(all_ecc)
-    wa_cat = np.concatenate(all_wa)
-    finite_mask = np.isfinite(r_sky_cat) & np.isfinite(vt_cat)
-    r_f, vt_f, e_f, wa_f = r_sky_cat[finite_mask], vt_cat[finite_mask], ecc_cat[finite_mask], wa_cat[finite_mask]
+        r_sky_cat = np.concatenate(all_r_sky)
+        vt_cat = np.concatenate(all_vt)
+        ecc_cat = np.concatenate(all_ecc)
+        wa_cat = np.concatenate(all_wa)
+        finite_mask = np.isfinite(r_sky_cat) & np.isfinite(vt_cat)
+        r_f, vt_f, e_f, wa_f = r_sky_cat[finite_mask], vt_cat[finite_mask], ecc_cat[finite_mask], wa_cat[finite_mask]
+
+        if multi_gamma:
+            for gi, ge in enumerate(gamma_e):
+                w = wa_f * (1.0 + float(ge)) * ((np.maximum(e_f, 1e-4) / e_max) ** float(ge))
+                hist, _, _ = np.histogram2d(r_f, vt_f, bins=[r_sky_edges_kau, v_tilde_edges], weights=w)
+                hists_total[gi] += hist
+        else:
+            hist, _, _ = np.histogram2d(r_f, vt_f, bins=[r_sky_edges_kau, v_tilde_edges], weights=wa_f)
+            hist_total += hist
 
     if multi_gamma:
-        pdfs = np.zeros((len(gamma_e), len(r_sky_edges_kau) - 1, len(v_tilde_edges) - 1), dtype=float)
-        for gi, ge in enumerate(gamma_e):
-            w = wa_f * (1.0 + float(ge)) * ((np.maximum(e_f, 1e-4) / e_max) ** float(ge))
-            hist, _, _ = np.histogram2d(r_f, vt_f, bins=[r_sky_edges_kau, v_tilde_edges], weights=w)
-            pdfs[gi] = np.divide(hist, np.maximum(hist.sum(axis=1, keepdims=True), 1e-12))
+        pdfs = np.zeros_like(hists_total)
+        for gi in range(len(gamma_e)):
+            pdfs[gi] = np.divide(hists_total[gi], np.maximum(hists_total[gi].sum(axis=1, keepdims=True), 1e-12))
         pdf_out = pdfs
     else:
-        hist, _, _ = np.histogram2d(r_f, vt_f, bins=[r_sky_edges_kau, v_tilde_edges], weights=wa_f)
-        pdf_out = np.divide(hist, np.maximum(hist.sum(axis=1, keepdims=True), 1e-12))
+        pdf_out = np.divide(hist_total, np.maximum(hist_total.sum(axis=1, keepdims=True), 1e-12))
 
+    rel_err_all = np.concatenate(rel_err_chunks)
     diag = {
         "n_orbits": int(n_orbits),
-        "n_nonfinite": nonfinite,
-        "median_rel_energy_drift": median_dE,
-        "p95_rel_energy_drift": float(np.nanpercentile(rel_err, 95)),
-        "r_m_au": r_m_au,
+        "n_nonfinite": int(nonfinite_total),
+        "median_rel_energy_drift": float(np.nanmedian(rel_err_all)),
+        "p95_rel_energy_drift": float(np.nanpercentile(rel_err_all, 95)),
+        "r_m_au": r_m_au_med,
     }
     return pdf_out, diag
 
@@ -562,11 +602,12 @@ def build_template_bank(
     config: Dict[str, Any],
     cache_path: Optional[Path] = None,
     n_newton: int = 1_500_000,
-    n_qumond: int = 50_000,
+    n_qumond: int = 200_000,
     ic_mode: str = "IC_GEOMETRY",
     efe_factor: float = 1.0,
+    models_to_build: Optional[Tuple[str, ...]] = None,
 ) -> Dict[str, Any]:
-    """Build or load precomputed 2D (r_sky, v_tilde) orbit templates across gamma_e and models."""
+    """Build or load precomputed 2D (r_sky, v_tilde) CRN orbit templates across gamma_e and models."""
     if cache_path is not None and cache_path.is_file():
         data = np.load(cache_path, allow_pickle=False)
         return {k: data[k] for k in data.files}
@@ -577,38 +618,72 @@ def build_template_bank(
     gamma_grid = np.round(np.arange(0.0, gamma_max + 1e-6, 0.2), 2)
 
     a_slope = float(config.get("semi_major_axis_slope", DEFAULT_A_SLOPE))
-    rng = np.random.default_rng(int(config["seed"]))
-    newton_bank = sample_newtonian_orbits(n_newton, gamma_grid, r_edges, vt_edges, rng, a_slope=a_slope)
+    ic_seed = int(config["seed"]) + 101
 
     efe_cfg = config["galactic_efe"]
-    g_e = float(efe_cfg["g_e_over_a0"]) * float(efe_cfg["a0_m_s2"]) * efe_factor
+    a0_ref = float(efe_cfg["a0_m_s2"])
+    g_e = float(efe_cfg["g_e_over_a0"]) * a0_ref * efe_factor
+
+    # Matched Verlet Newtonian baseline sharing exact Common Random Numbers (CRN)
+    field_newton = QumondAxisymmetricField(nu_newton, a0_ref, g_e)
+    newton_verlet, _ = integrate_qumond_orbits(
+        field_newton,
+        a0_ref,
+        n_qumond,
+        gamma_grid,
+        r_edges,
+        vt_edges,
+        np.random.default_rng(ic_seed),
+        m_tot_msun="empirical",
+        ic_mode=ic_mode,
+        a_slope=a_slope,
+    )
+    newton_analytic = sample_newtonian_orbits(
+        n_newton,
+        gamma_grid,
+        r_edges,
+        vt_edges,
+        np.random.default_rng(ic_seed),
+        a_slope=a_slope,
+    )
 
     out: Dict[str, Any] = {
         "r_edges_kau": r_edges,
         "vt_edges": vt_edges,
         "gamma_e_grid": gamma_grid,
-        "newton": newton_bank,
+        "newton": newton_verlet,
+        "newton_analytic": newton_analytic,
     }
 
-    aqual_ratios: Dict[str, float] = {}
-    for model_name in ("mond_simple", "mond_mls", "mond_standard", "qumond_fast"):
+    target_models = (
+        ("mond_simple", "mond_simple_aqual", "mond_mls", "mond_mls_aqual", "mond_standard", "qumond_fast")
+        if models_to_build is None
+        else models_to_build
+    )
+    for model_name in target_models:
+        base_name = model_name[:-6] if model_name.endswith("_aqual") else model_name
         a_scale = float(config["models"][model_name]["a_m_s2"])
-        nu = NU_REGISTRY[model_name]
+        nu = NU_REGISTRY[base_name]
         g_ne = solve_newtonian_external_field(nu, a_scale, g_e)
-        field = QumondAxisymmetricField(nu, a_scale, g_ne)
-        out[model_name], _ = integrate_qumond_orbits(
-            field, a_scale, n_qumond, gamma_grid, r_edges, vt_edges, rng, ic_mode=ic_mode, a_slope=a_slope
-        )
-        if model_name in ("mond_simple", "mond_mls"):
+        phantom_scale = 1.0
+        if model_name.endswith("_aqual"):
             asy = analytic_asymptotes(nu, a_scale, g_ne)
-            aqual_ratios[model_name] = float(
-                np.clip((asy["v_boost_aqual"] - 1.0) / max(asy["v_boost_qumond"] - 1.0, 1e-9), 0.0, 1.0)
+            phantom_scale = float(
+                np.clip((asy["eta_inf_aqual"] - 1.0) / max(asy["eta_inf_qumond"] - 1.0, 1e-9), 0.0, 1.0)
             )
-
-    for q_name, ratio in aqual_ratios.items():
-        aqual_bank = ratio * out[q_name] + (1.0 - ratio) * newton_bank
-        row_s = np.maximum(aqual_bank.sum(axis=2, keepdims=True), 1e-12)
-        out[f"{q_name}_aqual"] = aqual_bank / row_s
+        field = QumondAxisymmetricField(nu, a_scale, g_ne, phantom_scale=phantom_scale)
+        out[model_name], _ = integrate_qumond_orbits(
+            field,
+            a_scale,
+            n_qumond,
+            gamma_grid,
+            r_edges,
+            vt_edges,
+            np.random.default_rng(ic_seed),
+            m_tot_msun="empirical",
+            ic_mode=ic_mode,
+            a_slope=a_slope,
+        )
 
     if cache_path is not None:
         cache_path.parent.mkdir(parents=True, exist_ok=True)

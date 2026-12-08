@@ -11,6 +11,7 @@ import pytest
 
 from wb_gravity.blinding import BlindingViolationError, assert_dr4_unblinded, write_freeze_lock
 from wb_gravity.estimators import (
+    _quantile_warp_pdf,
     fit_banik_2d_likelihood,
     fit_boufourou_estimators,
     fit_chae_acceleration_bins,
@@ -66,6 +67,45 @@ def test_triple_baseline_reduces_survival_in_dr4_mode() -> None:
     assert p3.shape == (4, 50)
     assert 0.05 < d3["survival_fraction_all"] < 0.70
     assert d4["survival_fraction_all"] < d3["survival_fraction_all"]
+    assert d3["cmd_vetoed_fraction"] > 0.01
+
+
+def test_triple_hidden_mass_boosts_outer_velocity_when_kick_zero() -> None:
+    """Verify hidden companion M_3 increases true outer orbital speed relative to m1+m2."""
+    # Indirectly verify via median v_tilde > Newtonian 0.51 in inner bins even with small inner kick
+    rng = np.random.default_rng(314)
+    r_edges = np.array([0.5, 2.0, 10.0, 30.0])
+    vt_edges = np.linspace(0.0, 5.0, 101)
+    vt_c = 0.5 * (vt_edges[:-1] + vt_edges[1:])
+    p_tr, diag = simulate_triple_population(15000, r_edges, vt_edges, rng, t_obs_months=66.0, dr4_nss_veto=True)
+    med_outer_bin = float(np.sum(p_tr[-1] * vt_c) / max(float(p_tr[-1].sum()), 1e-12))
+    assert med_outer_bin > 0.60
+    assert diag["cmd_vetoed_fraction"] > 0.01
+
+
+def test_quantile_warp_pdf_endpoints_and_smoothness() -> None:
+    vt_edges = np.linspace(0.0, 5.0, 101)
+    vt_c = 0.5 * (vt_edges[:-1] + vt_edges[1:])
+    p_n = np.exp(-0.5 * ((vt_c - 0.55) / 0.20) ** 2)
+    p_n /= p_n.sum()
+    p_m = np.exp(-0.5 * ((vt_c - 0.66) / 0.24) ** 2)
+    p_m /= p_m.sum()
+
+    w0 = _quantile_warp_pdf(p_n, p_m, vt_edges, 0.0)
+    w1 = _quantile_warp_pdf(p_n, p_m, vt_edges, 1.0)
+    assert np.allclose(w0, p_n, atol=1e-6)
+    assert np.allclose(w1, p_m, atol=1e-6)
+
+    # Check smooth first-derivative continuity across alpha = 0
+    eps = 0.01
+    wm = _quantile_warp_pdf(p_n, p_m, vt_edges, -eps)
+    wp = _quantile_warp_pdf(p_n, p_m, vt_edges, +eps)
+    mean_m = float(np.sum(vt_c * wm))
+    mean_0 = float(np.sum(vt_c * w0))
+    mean_p = float(np.sum(vt_c * wp))
+    slope_left = (mean_0 - mean_m) / eps
+    slope_right = (mean_p - mean_0) / eps
+    assert abs(slope_left - slope_right) / max(abs(slope_right), 1e-6) < 0.10
 
 
 def test_estimator_smoke_newton_recovery() -> None:

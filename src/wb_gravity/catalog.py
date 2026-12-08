@@ -280,7 +280,12 @@ def compute_relative_kinematics(
         & (rve2 > 0)
         & (np.hypot(rve1, rve2) <= dual_rv_sigma_max_kms)
     )
-    drv = np.where(dual_rv_ok, rv2 - rv1, np.nan)
+    drv_raw = np.where(dual_rv_ok, rv2 - rv1, np.nan)
+    if apply_perspective:
+        v_3d_1 = v_tan1 + np.nan_to_num(rv1)[:, None] * r1
+        drv = np.where(dual_rv_ok, rv2 - np.einsum("ni,ni->n", v_3d_1, r2), np.nan)
+    else:
+        drv = drv_raw
     sigma_drv = np.where(dual_rv_ok, np.hypot(rve1, rve2), np.nan)
     v_3d = np.where(dual_rv_ok, np.hypot(v_sky, drv), np.nan)
     v_tilde_3d = v_3d / v_circ
@@ -308,6 +313,7 @@ def compute_relative_kinematics(
     df["g_n_m_s2"] = g_n_m_s2
     df["has_rv_persp"] = wsum > 0
     df["dual_rv_3d"] = dual_rv_ok
+    df["drv_raw_kms"] = drv_raw
     df["drv_kms"] = drv
     df["sigma_drv_kms"] = sigma_drv
     df["v_3d_kms"] = v_3d
@@ -566,11 +572,12 @@ def find_wide_binaries(
     pe1 = df["parallax_error"].to_numpy(dtype=float)[i_idx]
     pe2 = df["parallax_error"].to_numpy(dtype=float)[j_idx]
     p_mean = 0.5 * (p1 + p2)
+    ra_i = ra_shifted[i_idx] if ra_shift_deg != 0.0 else df["ra"].to_numpy(dtype=float)[i_idx]
     sep_rad = great_circle_sep_rad(
-        df["ra"].to_numpy()[i_idx],
-        df["dec"].to_numpy()[i_idx],
-        df["ra"].to_numpy()[j_idx],
-        df["dec"].to_numpy()[j_idx],
+        ra_i,
+        df["dec"].to_numpy(dtype=float)[i_idx],
+        df["ra"].to_numpy(dtype=float)[j_idx],
+        df["dec"].to_numpy(dtype=float)[j_idx],
     )
     r_est_au = np.rad2deg(sep_rad) * 3600.0 * 1000.0 / p_mean
     d_est_pc = 1000.0 / p_mean
@@ -600,7 +607,11 @@ def find_wide_binaries(
     pairs["_idx2"] = idx2
 
     if ra_shift_deg != 0.0:
-        pairs["ra_1"] = np.mod(pairs["ra_1"].to_numpy(dtype=float) + ra_shift_deg, 360.0)
+        # i_idx came from xyz_shift; j_idx came from xyz_ref. Apply RA shift to whichever component came from i_idx.
+        ra1_arr = pairs["ra_1"].to_numpy(dtype=float)
+        ra2_arr = pairs["ra_2"].to_numpy(dtype=float)
+        pairs["ra_1"] = np.where(~swap, np.mod(ra1_arr + ra_shift_deg, 360.0), ra1_arr)
+        pairs["ra_2"] = np.where(swap, np.mod(ra2_arr + ra_shift_deg, 360.0), ra2_arr)
 
     pairs = compute_relative_kinematics(
         pairs,
@@ -616,46 +627,46 @@ def find_wide_binaries(
     if len(pairs) == 0:
         return pairs, cutflow
 
-    # Crowding / third-companion isolation cut (applied on real catalog pairs)
-    if ra_shift_deg == 0.0:
-        # Remove stars that participate in >1 candidate pair (hierarchical groups / clusters)
-        counts = pd.Series(np.concatenate([pairs["_idx1"].to_numpy(), pairs["_idx2"].to_numpy()])).value_counts()
-        multi_stars = set(counts[counts > 1].index.tolist())
-        iso_mask = ~pairs["_idx1"].isin(multi_stars) & ~pairs["_idx2"].isin(multi_stars)
+    # Crowding / third-companion isolation cut (applied identically to real and shifted-sky pairs)
+    counts = pd.Series(np.concatenate([pairs["_idx1"].to_numpy(), pairs["_idx2"].to_numpy()])).value_counts()
+    multi_stars = set(counts[counts > 1].index.tolist())
+    iso_mask = ~pairs["_idx1"].isin(multi_stars) & ~pairs["_idx2"].isin(multi_stars)
 
-        # Vectorized batch neighbor search for third-companion isolation
-        theta_rad_arr = np.deg2rad(pairs["theta_arcsec"].to_numpy() / 3600.0)
-        search_rad = np.maximum(2.0 * theta_rad_arr, np.deg2rad(30.0 / 3600.0))
-        chords_lim = 2.0 * np.sin(0.5 * search_rad)
-        k1_arr = pairs["_idx1"].to_numpy(dtype=np.int64)
-        k2_arr = pairs["_idx2"].to_numpy(dtype=np.int64)
-        p_sys_arr = pairs["parallax_sys"].to_numpy(dtype=float)
-        pe_sys_arr = pairs["parallax_sys_err"].to_numpy(dtype=float)
+    # Vectorized batch neighbor search for third-companion isolation
+    theta_rad_arr = np.deg2rad(pairs["theta_arcsec"].to_numpy() / 3600.0)
+    search_rad = np.maximum(2.0 * theta_rad_arr, np.deg2rad(30.0 / 3600.0))
+    chords_lim = 2.0 * np.sin(0.5 * search_rad)
+    k1_arr = pairs["_idx1"].to_numpy(dtype=np.int64)
+    k2_arr = pairs["_idx2"].to_numpy(dtype=np.int64)
+    xyz_1 = _unit_vectors(pairs["ra_1"].to_numpy(dtype=float), pairs["dec_1"].to_numpy(dtype=float))
+    xyz_2 = _unit_vectors(pairs["ra_2"].to_numpy(dtype=float), pairs["dec_2"].to_numpy(dtype=float))
+    p_sys_arr = pairs["parallax_sys"].to_numpy(dtype=float)
+    pe_sys_arr = pairs["parallax_sys_err"].to_numpy(dtype=float)
 
-        has_third = np.zeros(len(pairs), dtype=bool)
-        iso_arr = iso_mask.to_numpy()
-        active_rows = np.where(iso_arr)[0]
-        if len(active_rows) > 0:
-            nbrs_1 = tree_ref.query_ball_point(xyz_ref[k1_arr[active_rows]], r=chords_lim[active_rows], workers=-1)
-            nbrs_2 = tree_ref.query_ball_point(xyz_ref[k2_arr[active_rows]], r=chords_lim[active_rows], workers=-1)
-            five_arcsec_chord = float(np.deg2rad(5.0 / 3600.0))
-            for pos_r, row_k in enumerate(active_rows):
-                k1, k2 = int(k1_arr[row_k]), int(k2_arr[row_k])
-                ps, pes = p_sys_arr[row_k], pe_sys_arr[row_k]
-                for anchor, nbrs in ((k1, nbrs_1[pos_r]), (k2, nbrs_2[pos_r])):
-                    for nb in nbrs:
-                        if nb == k1 or nb == k2:
-                            continue
-                        if np.linalg.norm(xyz_ref[nb] - xyz_ref[anchor]) < five_arcsec_chord:
-                            has_third[row_k] = True
-                            break
-                        if abs(all_p[nb] - ps) < 4.0 * float(np.hypot(all_pe[nb], pes)) + 1.0:
-                            has_third[row_k] = True
-                            break
-                    if has_third[row_k]:
+    has_third = np.zeros(len(pairs), dtype=bool)
+    iso_arr = iso_mask.to_numpy()
+    active_rows = np.where(iso_arr)[0]
+    if len(active_rows) > 0:
+        nbrs_1 = tree_ref.query_ball_point(xyz_1[active_rows], r=chords_lim[active_rows], workers=-1)
+        nbrs_2 = tree_ref.query_ball_point(xyz_2[active_rows], r=chords_lim[active_rows], workers=-1)
+        five_arcsec_chord = float(np.deg2rad(5.0 / 3600.0))
+        for pos_r, row_k in enumerate(active_rows):
+            k1, k2 = int(k1_arr[row_k]), int(k2_arr[row_k])
+            ps, pes = p_sys_arr[row_k], pe_sys_arr[row_k]
+            for anchor_xyz, nbrs in ((xyz_1[row_k], nbrs_1[pos_r]), (xyz_2[row_k], nbrs_2[pos_r])):
+                for nb in nbrs:
+                    if nb == k1 or nb == k2:
+                        continue
+                    if np.linalg.norm(xyz_ref[nb] - anchor_xyz) < five_arcsec_chord:
+                        has_third[row_k] = True
                         break
+                    if abs(all_p[nb] - ps) < 4.0 * float(np.hypot(all_pe[nb], pes)) + 1.0:
+                        has_third[row_k] = True
+                        break
+                if has_third[row_k]:
+                    break
 
-        pairs = pairs.loc[iso_arr & (~has_third)].reset_index(drop=True)
+    pairs = pairs.loc[iso_arr & (~has_third)].reset_index(drop=True)
     cutflow["isolated_pairs"] = int(len(pairs))
     if len(pairs) == 0:
         return pairs, cutflow
@@ -746,6 +757,9 @@ def build_shifted_sky_background(
     shifts_deg: Tuple[float, ...] = (1.5, -1.5),
     apply_perspective: bool = True,
     ml_method: str = "pecaut_mamajek",
+    dr4_nss_vetoes: Optional[Dict[str, Any]] = None,
+    apply_dr4_source_flags: bool = True,
+    rv_gof_max: Optional[float] = None,
 ) -> pd.DataFrame:
     """Construct empirical chance-alignment background via RA-shifted sky matching."""
     frames = []
@@ -756,6 +770,9 @@ def build_shifted_sky_background(
             apply_perspective=apply_perspective,
             ml_method=ml_method,
             ra_shift_deg=s,
+            dr4_nss_vetoes=dr4_nss_vetoes,
+            apply_dr4_source_flags=apply_dr4_source_flags,
+            rv_gof_max=rv_gof_max,
         )
         if len(bg) > 0:
             bg["shift_deg"] = s
@@ -858,6 +875,8 @@ def summarize_dr3_to_dr4_longitudinal(
         surv = m & (~f_any)
         dv = vt4[surv] - vt3[surv] if np.any(surv) else np.array([np.nan])
         sr = svt4[surv] / np.maximum(svt3[surv], 1e-6) if np.any(surv) else np.array([np.nan])
+        excl_part = f_nss_part & (~f_nss_int)
+        excl_other = f_any & (~f_nss_int) & (~f_nss_part)
         strata.append(
             {
                 "stratum": name,
@@ -866,6 +885,9 @@ def summarize_dr3_to_dr4_longitudinal(
                 "pct_flagged_nss_partner_triple": float(100.0 * f_nss_part[m].mean()),
                 "pct_flagged_source_flags": float(100.0 * f_src[m].mean()),
                 "pct_flagged_ruwe_aen": float(100.0 * f_ruwe_aen[m].mean()),
+                "pct_excl_nss_internal": float(100.0 * f_nss_int[m].mean()),
+                "pct_excl_partner_triple": float(100.0 * excl_part[m].mean()),
+                "pct_excl_ruwe_aen_flags": float(100.0 * excl_other[m].mean()),
                 "pct_flagged_any_dr4": float(100.0 * f_any[m].mean()),
                 "n_surviving_clean": int(surv.sum()),
                 "median_delta_vt_surviving": float(np.nanmedian(dv)),

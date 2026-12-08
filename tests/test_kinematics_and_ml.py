@@ -6,6 +6,7 @@ import pandas as pd
 
 from wb_gravity.catalog import (
     K_KMS_PER_MASYR_KPC,
+    build_shifted_sky_background,
     compute_relative_kinematics,
     estimate_masses,
     find_wide_binaries,
@@ -75,10 +76,11 @@ def test_perspective_correction_machine_null_at_seam_and_high_dec() -> None:
         rows.append(vals)
 
     df = pd.DataFrame(rows)
-    res_corr = compute_relative_kinematics(df, apply_perspective=True)
-    res_raw = compute_relative_kinematics(df, apply_perspective=False)
+    res_corr = compute_relative_kinematics(df, apply_perspective=True, dual_rv_sigma_max_kms=0.30)
+    res_raw = compute_relative_kinematics(df, apply_perspective=False, dual_rv_sigma_max_kms=0.30)
 
     assert np.all(res_corr["v_sky_kms"] < 1e-12)
+    assert np.all(np.abs(res_corr["drv_kms"]) < 1e-12)
     assert np.all(res_raw["v_sky_kms"] > 0.1)
 
 
@@ -168,3 +170,46 @@ def test_dr4_partner_aware_nss_veto_and_longitudinal_audit() -> None:
     assert summary["n_matched_in_dr4"] == 4
     assert matched["flagged_any"].sum() == 3
     assert summary["strata"][0]["n_surviving_clean"] == 1
+
+
+def test_shifted_sky_background_at_low_dec_and_isolation() -> None:
+    """Verify RA-shifted chance pairs are recovered at Dec=0 and vetoed by close third companions."""
+    _, cfg = _synth_pair_stars()
+    cfg["abs_b_min_deg"] = 0.0  # Dec=0, RA=180 is b=+60 anyway, ensure no latitude interference
+    base = {
+        "ra_error": 0.02,
+        "dec_error": 0.02,
+        "parallax": 10.0,
+        "parallax_error": 0.02,
+        "parallax_over_error": 500.0,
+        "pmra": 20.0,
+        "pmra_error": 0.02,
+        "pmdec": -10.0,
+        "pmdec_error": 0.02,
+        "pmra_pmdec_corr": 0.0,
+        "phot_g_mean_mag": 9.67,  # d=100 pc -> M_G = 4.67 (solar twin)
+        "phot_bp_mean_mag": 10.08,
+        "phot_rp_mean_mag": 9.26,
+        "bp_rp": 0.82,
+        "phot_bp_rp_excess_factor": 1.18,
+        "ruwe": 1.0,
+        "astrometric_excess_noise": 0.0,
+        "ipd_frac_multi_peak": 0,
+        "radial_velocity": np.nan,
+        "radial_velocity_error": np.nan,
+        "visibility_periods_used": 16,
+    }
+    star1 = {**base, "source_id": 9001, "ra": 180.0, "dec": 0.0}
+    star2 = {**base, "source_id": 9002, "ra": 180.0 + 1.5 + 15.0 / 3600.0, "dec": 0.0}
+    df_two = pd.DataFrame([star1, star2])
+
+    bg = build_shifted_sky_background(df_two, cfg, shifts_deg=(1.5,), dr4_nss_vetoes=None, apply_dr4_source_flags=False)
+    assert len(bg) == 1
+    assert abs(float(bg["theta_arcsec"].iloc[0]) - 15.0) < 0.1
+    assert abs(float(bg["r_sky_kau"].iloc[0]) - 1.5) < 0.02
+
+    # Add a third star 3.0 arcsec from star2 -> should veto the shifted-sky pair via isolation
+    star3 = {**base, "source_id": 9003, "ra": star2["ra"], "dec": 3.0 / 3600.0}
+    df_three = pd.DataFrame([star1, star2, star3])
+    bg_iso = build_shifted_sky_background(df_three, cfg, shifts_deg=(1.5,), dr4_nss_vetoes=None, apply_dr4_source_flags=False)
+    assert len(bg_iso) == 0

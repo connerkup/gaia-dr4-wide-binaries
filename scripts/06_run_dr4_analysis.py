@@ -102,31 +102,43 @@ def main() -> int:
     nss_primary = load_dr4_nss_vetoes(dr4_dir, include_supp=False)
     nss_supp = load_dr4_nss_vetoes(dr4_dir, include_supp=True)
 
-    templates = build_template_bank(config, cache_path=ROOT / "results" / "templates" / "templates_v1_ge.npz")
+    templates = build_template_bank(config, cache_path=ROOT / "results" / "templates" / "templates_v2_crn_ge.npz")
     r_edges = np.asarray(templates["r_edges_kau"], dtype=float)
     vt_edges = np.asarray(templates["vt_edges"], dtype=float)
 
-    triple_pdf_dr4, trip_diag_dr4 = load_or_build_triple_pdf(
-        ROOT / "results" / "templates" / "triple_pdf_dr4.npz",
+    triple_pdf_dr4_200, trip_diag_dr4 = load_or_build_triple_pdf(
+        ROOT / "results" / "templates" / "triple_pdf_dr4_200pc_v2.npz",
         config,
         r_edges,
         vt_edges,
         dr4_mode=True,
         n_triples=250_000,
         seed_offset=199,
+        dist_max_pc=200.0,
+    )
+    triple_pdf_dr4_250, trip_diag_dr4_250 = load_or_build_triple_pdf(
+        ROOT / "results" / "templates" / "triple_pdf_dr4_250pc_v2.npz",
+        config,
+        r_edges,
+        vt_edges,
+        dr4_mode=True,
+        n_triples=250_000,
+        seed_offset=203,
+        dist_max_pc=250.0,
     )
     triple_pdf_dr3_like, _ = load_or_build_triple_pdf(
-        ROOT / "results" / "templates" / "triple_pdf_dr3.npz",
+        ROOT / "results" / "templates" / "triple_pdf_dr3_v2.npz",
         config,
         r_edges,
         vt_edges,
         dr4_mode=False,
         n_triples=250_000,
         seed_offset=199,
+        dist_max_pc=200.0,
     )
 
-    res_200, bs_200 = _evaluate_sample(pairs_200, bg_200, templates, triple_pdf_dr4, config)
-    res_250, bs_250 = _evaluate_sample(pairs_250, bg_250, templates, triple_pdf_dr4, config)
+    res_200, bs_200 = _evaluate_sample(pairs_200, bg_200, templates, triple_pdf_dr4_200, config)
+    res_250, bs_250 = _evaluate_sample(pairs_250, bg_250, templates, triple_pdf_dr4_250, config)
 
     # Pre-registered ablations (anchored at 200 pc unless explicitly 250 pc / 150 pc)
     p_no_nss, _ = find_wide_binaries(
@@ -154,31 +166,33 @@ def main() -> int:
     p_cubic, _ = find_wide_binaries(stars, config, apply_perspective=True, ml_method="banik_cubic", dr4_nss_vetoes=nss_primary, apply_dr4_source_flags=True)
 
     ab_specs = [
-        ("baseline_200pc_strict", pairs_200, bg_200, templates, triple_pdf_dr4),
-        ("extended_250pc_strict", pairs_250, bg_250, templates, triple_pdf_dr4),
+        ("baseline_200pc_strict", pairs_200, bg_200, templates, triple_pdf_dr4_200),
+        ("extended_250pc_strict", pairs_250, bg_250, templates, triple_pdf_dr4_250),
         ("no_dr4_nss_veto", p_no_nss, bg_200, templates, triple_pdf_dr3_like),
-        ("ultra_clean_supp_rv", p_ultra, bg_200, templates, triple_pdf_dr4),
-        ("d_lt_150pc", pairs_200.loc[pairs_200["dist_pc"] < 150.0].reset_index(drop=True), bg_200, templates, triple_pdf_dr4),
-        ("loose_250pc_ruwe1p4", p_loose, bg_250, templates, triple_pdf_dr4),
+        ("ultra_clean_supp_rv", p_ultra, bg_200, templates, triple_pdf_dr4_200),
+        ("d_lt_150pc", pairs_200.loc[pairs_200["dist_pc"] < 150.0].reset_index(drop=True), bg_200, templates, triple_pdf_dr4_200),
+        ("loose_250pc_ruwe1p4", p_loose, bg_250, templates, triple_pdf_dr4_250),
     ]
     for fac in config["galactic_efe"]["sensitivity_factors"]:
         t_efe = build_template_bank(
             config,
-            cache_path=ROOT / "results" / "templates" / f"templates_v1_efe_{fac:.1f}.npz",
+            cache_path=ROOT / "results" / "templates" / f"templates_v2_crn_efe_{fac:.1f}.npz",
             efe_factor=float(fac),
+            models_to_build=("mond_simple",),
         )
-        ab_specs.append((f"efe_x{fac:.1f}", pairs_200, bg_200, t_efe, triple_pdf_dr4))
+        ab_specs.append((f"efe_x{fac:.1f}", pairs_200, bg_200, t_efe, triple_pdf_dr4_200))
 
     t_ic_a = build_template_bank(
         config,
-        cache_path=ROOT / "results" / "templates" / "templates_v1_ic_sep_a.npz",
+        cache_path=ROOT / "results" / "templates" / "templates_v2_crn_ic_sep_a.npz",
         ic_mode="IC_SEPARATION_A",
+        models_to_build=("mond_simple",),
     )
     ab_specs.extend(
         [
-            ("ic_separation_a", pairs_200, bg_200, t_ic_a, triple_pdf_dr4),
-            ("no_perspective_corr", p_no_persp, bg_200, templates, triple_pdf_dr4),
-            ("banik_cubic_ml", p_cubic, bg_200, templates, triple_pdf_dr4),
+            ("ic_separation_a", pairs_200, bg_200, t_ic_a, triple_pdf_dr4_200),
+            ("no_perspective_corr", p_no_persp, bg_200, templates, triple_pdf_dr4_200),
+            ("banik_cubic_ml", p_cubic, bg_200, templates, triple_pdf_dr4_200),
         ]
     )
 
@@ -202,7 +216,7 @@ def main() -> int:
         )
 
     fit_mono = fit_banik_2d_likelihood(
-        pairs_200, templates, triple_pdf_dr4, bg_200, config, gravity_model="mond_simple", allow_monotonic_ge_slope=True
+        pairs_200, templates, triple_pdf_dr4_200, bg_200, config, gravity_model="mond_simple", allow_monotonic_ge_slope=True
     )
     ablations.append(
         {
@@ -214,10 +228,29 @@ def main() -> int:
             "z_newton": fit_mono["z_newton"],
             "z_mond_simple": fit_mono["z_alt_model"],
             "f_triple": fit_mono["nuisance_mle"]["f_triple"],
+            "gamma_e_low": fit_mono["nuisance_mle"]["gamma_e_low"],
+            "gamma_e_high": fit_mono["nuisance_mle"]["gamma_e_high"],
             "gamma_naive": res_200["boufourou"]["gamma_naive_median"],
             "gamma_mixture": res_200["boufourou"]["gamma_mixture"],
         }
     )
+
+    fit_free_ge = fit_banik_2d_likelihood(
+        pairs_200, templates, triple_pdf_dr4_200, bg_200, config, gravity_model="mond_simple", allow_free_ge_slope=True
+    )
+    free_ge_summary = {
+        "n_pairs": int(len(pairs_200)),
+        "alpha_grav": fit_free_ge["alpha_grav"],
+        "err_plus": fit_free_ge["err_plus"],
+        "err_minus": fit_free_ge["err_minus"],
+        "z_newton": fit_free_ge["z_newton"],
+        "z_mond_simple": fit_free_ge["z_alt_model"],
+        "f_triple": fit_free_ge["nuisance_mle"]["f_triple"],
+        "gamma_e_low": fit_free_ge["nuisance_mle"]["gamma_e_low"],
+        "gamma_e_high": fit_free_ge["nuisance_mle"]["gamma_e_high"],
+        "ll_max": fit_free_ge["ll_max"],
+        "ll_newton": fit_free_ge["ll_newton"],
+    }
 
     # DR3-to-DR4 star-by-star matched longitudinal audit
     dr3_pairs_path = ROOT / "data" / "dr3" / "dr3_wide_binaries.parquet"
@@ -233,9 +266,11 @@ def main() -> int:
     report = {
         "freeze_lock_root_sha256": lock_manifest["root_sha256"],
         "triple_model_dr4_diagnostics": trip_diag_dr4,
+        "triple_model_dr4_250pc_diagnostics": trip_diag_dr4_250,
         "co_primary_200pc": res_200,
         "co_primary_250pc": res_250,
         "ablations_200pc": ablations,
+        "free_gamma_e_slope_200pc": free_ge_summary,
         "dr3_to_dr4_longitudinal": longitudinal_summary,
     }
 

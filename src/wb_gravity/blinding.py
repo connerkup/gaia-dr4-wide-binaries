@@ -45,6 +45,16 @@ def compute_code_manifest(root: Path) -> Dict[str, Any]:
 def write_freeze_lock(root: Path, lock_filename: str = "FREEZE_LOCK.json") -> Path:
     """Freeze pipeline code and config into FREEZE_LOCK.json prior to DR4 unblinding."""
     manifest = compute_code_manifest(root)
+    cfg_path = root / "config" / "protocol_v1.json"
+    if cfg_path.is_file():
+        try:
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            if "protocol_version" in cfg:
+                manifest["protocol_version"] = cfg["protocol_version"]
+            if "pre_registered_v1p5_root_sha256" in cfg:
+                manifest["pre_registered_v1p5_root_sha256"] = cfg["pre_registered_v1p5_root_sha256"]
+        except Exception:
+            pass
     lock_path = root / lock_filename
     lock_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return lock_path

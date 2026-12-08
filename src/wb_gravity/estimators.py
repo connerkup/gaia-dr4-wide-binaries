@@ -100,6 +100,46 @@ def _sigma_from_profile(grid_x: np.ndarray, logl: np.ndarray) -> Tuple[float, fl
     return x_best, max(err_plus, 1e-4), max(err_minus, 1e-4)
 
 
+def _quantile_warp_pdf(
+    p_n: np.ndarray,
+    p_m: np.ndarray,
+    vt_edges: np.ndarray,
+    alpha: float,
+    eps_floor: float = 1e-10,
+) -> np.ndarray:
+    """Interpolate smoothly between p_n (alpha=0) and p_m (alpha=1) via 1D optimal-transport quantile warping."""
+    if abs(alpha) < 1e-12:
+        p = np.maximum(p_n, eps_floor)
+        return p / max(float(p.sum()), 1e-12)
+    if abs(alpha - 1.0) < 1e-12:
+        p = np.maximum(p_m, eps_floor)
+        return p / max(float(p.sum()), 1e-12)
+
+    pn = np.maximum(p_n, 1e-12)
+    pn /= float(pn.sum())
+    pm = np.maximum(p_m, 1e-12)
+    pm /= float(pm.sum())
+
+    cdf_n = np.concatenate([[0.0], np.cumsum(pn)])
+    cdf_n[-1] = 1.0
+    cdf_m = np.concatenate([[0.0], np.cumsum(pm)])
+    cdf_m[-1] = 1.0
+
+    # Exact union of CDF probability knots preserves every bin and tail without grid aliasing
+    u = np.unique(np.concatenate([cdf_n, cdf_m]))
+    q_n = np.interp(u, cdf_n, vt_edges)
+    q_m = np.interp(u, cdf_m, vt_edges)
+    q_a = np.maximum((1.0 - alpha) * q_n + alpha * q_m, 0.0)
+    q_a[0] = 0.0
+    q_a = np.maximum.accumulate(q_a)
+
+    cdf_a = np.interp(vt_edges, q_a, u, left=0.0, right=1.0)
+    cdf_a[0] = 0.0
+    cdf_a[-1] = 1.0
+    p_wb = np.maximum(np.diff(cdf_a), eps_floor)
+    return p_wb / max(float(p_wb.sum()), 1e-12)
+
+
 def fit_banik_2d_likelihood(
     pairs: pd.DataFrame,
     templates: Dict[str, Any],
@@ -108,6 +148,7 @@ def fit_banik_2d_likelihood(
     config: Dict[str, Any],
     gravity_model: str = "mond_simple",
     allow_monotonic_ge_slope: bool = False,
+    allow_free_ge_slope: bool = False,
 ) -> Dict[str, Any]:
     """Fit Banik-style 2D (r_sky, v_tilde) forward-model likelihood for alpha_grav."""
     r_edges = np.asarray(templates["r_edges_kau"], dtype=float)
@@ -137,13 +178,12 @@ def fit_banik_2d_likelihood(
 
     eps_floor = 1e-10
     ge_max = float(gamma_grid[-1])
-
-    def _scale_pdf_cdf(pdf_row: np.ndarray, scale: float) -> np.ndarray:
-        if abs(scale - 1.0) < 1e-9:
-            return pdf_row
-        cdf = np.concatenate([[0.0], np.cumsum(pdf_row)])
-        cdf_new = np.interp(vt_edges / scale, vt_edges, cdf, left=0.0, right=1.0)
-        return np.maximum(np.diff(cdf_new), 0.0)
+    if gravity_model == "qumond_fast":
+        alpha_lo, alpha_hi, n_alpha = -4.00, 4.00, 161
+    elif gravity_model == "mond_standard":
+        alpha_lo, alpha_hi, n_alpha = -2.50, 2.50, 201
+    else:
+        alpha_lo, alpha_hi, n_alpha = -0.50, 1.50, 161
 
     def _model_pdf(alpha: float, f_trip: float, ge_base: float, delta_ge: float, f_ch: float) -> np.ndarray:
         pdf_bin = np.zeros_like(counts, dtype=float)
@@ -151,21 +191,7 @@ def fit_banik_2d_likelihood(
             ge_b = float(np.clip(ge_base + delta_ge * float(r_pivot[b]), 0.0, ge_max))
             p_n = _interp_template(newt_conv, gamma_grid, ge_b)[b]
             p_m = _interp_template(alt_conv, gamma_grid, ge_b)[b]
-            if 0.0 <= alpha <= 1.0:
-                p_wb = (1.0 - alpha) * p_n + alpha * p_m
-            else:
-                # Per-bin radial velocity boost ratio between alt and Newton templates
-                med_n = float(np.interp(0.5, np.concatenate([[0.0], np.cumsum(p_n)]), vt_edges))
-                med_m = float(np.interp(0.5, np.concatenate([[0.0], np.cumsum(p_m)]), vt_edges))
-                r_boost_b = max(med_m / max(med_n, 1e-4) - 1.0, 0.0)
-                if alpha < 0.0:
-                    sg = max(1.0 + alpha * r_boost_b, 0.80)
-                    p_wb = _scale_pdf_cdf(p_n, sg)
-                else:
-                    sg = 1.0 + (alpha - 1.0) * r_boost_b
-                    p_wb = _scale_pdf_cdf(p_m, sg)
-            p_wb = np.maximum(p_wb, eps_floor)
-            p_wb = p_wb / max(float(p_wb.sum()), 1e-12)
+            p_wb = _quantile_warp_pdf(p_n, p_m, vt_edges, alpha, eps_floor=eps_floor)
             w_ch_b = float(np.clip(f_ch * (r_centers[b] / 10.0) ** 1.5, 0.0, 0.45))
             w_tr_b = float(np.clip(f_trip, 0.0, 0.60)) * (1.0 - w_ch_b)
             w_wb_b = max(1.0 - w_ch_b - w_tr_b, 0.0)
@@ -178,12 +204,20 @@ def fit_banik_2d_likelihood(
         ft = float(np.clip(nuis[0], 0.0, 0.55))
         ge = float(np.clip(nuis[1], 0.0, ge_max))
         fc = float(np.clip(nuis[2], 0.0, 0.25))
-        dge = float(np.clip(nuis[3], 0.0, 0.60)) if allow_monotonic_ge_slope else 0.0
-        a_c = float(np.clip(alpha, -0.35, 1.45))
+        if allow_free_ge_slope:
+            dge = float(np.clip(nuis[3], -1.5, 0.80))
+        elif allow_monotonic_ge_slope:
+            dge = float(np.clip(nuis[3], 0.0, 0.60))
+        else:
+            dge = 0.0
+        a_c = float(np.clip(alpha, alpha_lo, alpha_hi + 0.05))
         p = _model_pdf(a_c, ft, ge, dge, fc)
         return -float(np.sum(counts * np.log(p)))
 
-    if allow_monotonic_ge_slope:
+    if allow_free_ge_slope:
+        nuis0_init = np.array([0.20, 1.5, 0.02, -0.3])
+        nuis_bounds = [(0.0, 0.55), (0.0, ge_max), (0.0, 0.25), (-1.5, 0.80)]
+    elif allow_monotonic_ge_slope:
         nuis0_init = np.array([0.20, 1.2, 0.02, 0.15])
         nuis_bounds = [(0.0, 0.55), (0.0, ge_max), (0.0, 0.25), (0.0, 0.60)]
     else:
@@ -195,15 +229,15 @@ def fit_banik_2d_likelihood(
             lambda th: _neg_ll(float(th[0]), th[1:]),
             np.concatenate([[a0], nuis0_init]),
             method="Powell",
-            bounds=[(-0.35, 1.45)] + nuis_bounds,
+            bounds=[(alpha_lo, alpha_hi + 0.05)] + nuis_bounds,
         )
         for a0 in (0.05, 0.95)
     ]
     res_mle = min(mle_starts, key=lambda r: float(r.fun))
     best_nuis_mle = res_mle.x[1:].copy()
 
-    # Profile likelihood over fine alpha_grav grid using bounded Powell
-    alpha_grid = np.linspace(-0.25, 1.25, 121)
+    # Profile likelihood over fine alpha_grav grid using bounded Powell (exact 0.0 and 1.0 knots)
+    alpha_grid = np.linspace(alpha_lo, alpha_hi, n_alpha)
     prof_ll = np.zeros_like(alpha_grid)
     prof_nuis = np.zeros((len(alpha_grid), len(nuis0_init)), dtype=float)
     nuis_cur = best_nuis_mle.copy()
@@ -227,9 +261,10 @@ def fit_banik_2d_likelihood(
     best_nuis = prof_nuis[idx_best]
     z_newton = math.copysign(math.sqrt(max(2.0 * (ll_max - ll_0), 0.0)), alpha_best)
     z_alt = math.copysign(math.sqrt(max(2.0 * (ll_max - ll_1), 0.0)), alpha_best - 1.0)
+    z_alt_vs_newton = math.copysign(math.sqrt(max(2.0 * abs(ll_1 - ll_0), 0.0)), ll_1 - ll_0)
 
     ge_low = float(best_nuis[1])
-    delta_ge_best = float(best_nuis[3]) if allow_monotonic_ge_slope else 0.0
+    delta_ge_best = float(best_nuis[3]) if (allow_monotonic_ge_slope or allow_free_ge_slope) else 0.0
     ge_high = ge_low + delta_ge_best
     best_pdf = _model_pdf(alpha_best, float(best_nuis[0]), ge_low, delta_ge_best, float(best_nuis[2]))
     exp_counts = counts.sum(axis=1, keepdims=True) * best_pdf
@@ -249,6 +284,7 @@ def fit_banik_2d_likelihood(
         "err_minus": err_minus,
         "z_newton": z_newton,
         "z_alt_model": z_alt,
+        "z_alt_vs_newton": z_alt_vs_newton,
         "ll_max": ll_max,
         "ll_newton": ll_0,
         "ll_alt_model": ll_1,
@@ -561,9 +597,13 @@ def fit_chae_acceleration_bins(
         ft_best_b = float(ft_at_g[int(np.argmax(prof_g))])
 
         boot = []
+        boot_core = []
         for _ in range(150):
             s = rng.choice(sub, size=n, replace=True)
             boot.append((np.median(s) / max(vt_med_ref, 1e-6)) ** 2)
+            sc = s[s <= 1.5]
+            if len(sc) >= 10:
+                boot_core.append((np.median(sc) / max(vt_core_ref, 1e-6)) ** 2)
         rows.append(
             {
                 "bin": label,
@@ -572,6 +612,7 @@ def fit_chae_acceleration_bins(
                 "gamma_g_raw": gamma_raw,
                 "gamma_g_err": float(np.std(boot)),
                 "gamma_g_core_truncated": gamma_core,
+                "gamma_g_core_err": float(np.std(boot_core)) if boot_core else float("nan"),
                 "gamma_g_mixture": g_mix_b,
                 "gamma_g_mixture_err_plus": g_ep_b,
                 "gamma_g_mixture_err_minus": g_em_b,
@@ -607,9 +648,11 @@ def fit_chae_acceleration_bins(
                 if clip_m.sum() >= 5:
                     vals_clip = np.log10(np.maximum(vt3[clip_m] / max(med_mc_clip, 1e-6), 1e-4))
                     gamma_clip = float(np.median(vals_clip))
+                    gamma_clip_err = float(1.253 * np.std(vals_clip) / math.sqrt(len(vals_clip)))
                     n_clip = int(clip_m.sum())
                 else:
                     gamma_clip = float("nan")
+                    gamma_clip_err = float("nan")
                     n_clip = int(clip_m.sum())
                 out_3d.append(
                     {
@@ -620,6 +663,7 @@ def fit_chae_acceleration_bins(
                         "Gamma_3d_noise_matched": float(np.median(vals_all)),
                         "Gamma_3d_clipped_vt2": gamma_clip,
                         "Gamma_3d_err": float(1.253 * np.std(vals_all) / math.sqrt(len(vals_all))),
+                        "Gamma_3d_clipped_err": gamma_clip_err,
                     }
                 )
         return out_3d
@@ -627,10 +671,39 @@ def fit_chae_acceleration_bins(
     gamma_3d_rows = _run_3d_subset(rv_mask)
     gamma_3d_gold_rows = _run_3d_subset(gold_mask)
 
+    # Convective-blueshift / spectral-type RV zero-point diagnostics
+    dual_rv_sys: Dict[str, Any] = {"n_dual_rv": int(rv_mask.sum())}
+    if rv_mask.sum() >= 5 and "drv_kms" in pairs.columns:
+        drv_3d = pairs.loc[rv_mask, "drv_kms"].to_numpy(dtype=float)
+        dual_rv_sys["median_drv_kms"] = float(np.nanmedian(drv_3d))
+        dual_rv_sys["frac_drv_positive"] = float(np.nanmean(drv_3d > 0.0))
+        if {"bp_rp_1", "bp_rp_2"}.issubset(pairs.columns):
+            dcol = np.abs(
+                pairs.loc[rv_mask, "bp_rp_2"].to_numpy(dtype=float)
+                - pairs.loc[rv_mask, "bp_rp_1"].to_numpy(dtype=float)
+            )
+            m_tw = np.isfinite(dcol) & (dcol < 0.1)
+            m_uq = np.isfinite(dcol) & (dcol >= 0.3)
+            if m_tw.any():
+                dual_rv_sys["n_twins_dcol_lt_0p1"] = int(m_tw.sum())
+                dual_rv_sys["median_drv_twins_dcol_lt_0p1"] = float(np.nanmedian(drv_3d[m_tw]))
+                dual_rv_sys["frac_drv_pos_twins"] = float(np.nanmean(drv_3d[m_tw] > 0.0))
+            if m_uq.any():
+                dual_rv_sys["n_unequal_dcol_ge_0p3"] = int(m_uq.sum())
+                dual_rv_sys["median_drv_unequal_dcol_ge_0p3"] = float(np.nanmedian(drv_3d[m_uq]))
+                dual_rv_sys["frac_drv_pos_unequal"] = float(np.nanmean(drv_3d[m_uq] > 0.0))
+        m_low3 = rv_mask & (log_gn >= -11.5) & (log_gn < -10.0)
+        if m_low3.any() and "v_circ_kms" in pairs.columns:
+            vc_low = pairs.loc[m_low3, "v_circ_kms"].to_numpy(dtype=float)
+            dual_rv_sys["median_sigma_z_over_vcirc_low_accel"] = float(
+                np.nanmedian(sdrv_col[m_low3] / np.maximum(vc_low, 1e-4))
+            )
+
     return {
         "bins_2d": rows,
         "bins_3d_dual_rv": gamma_3d_rows,
         "bins_3d_dual_rv_gold": gamma_3d_gold_rows,
+        "dual_rv_systematics": dual_rv_sys,
         "n_dual_rv_3d": int(rv_mask.sum()),
         "n_dual_rv_3d_gold": int(gold_mask.sum()),
     }

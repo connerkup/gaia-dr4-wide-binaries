@@ -1,0 +1,44 @@
+{
+  "200pc": {
+    "cutflow": {
+      "input_stars": 1434629,
+      "base_astrometry_stars": 916251,
+      "spatial_candidate_pairs": 547105,
+      "parallax_consistent_pairs": 45810,
+      "in_sep_window_pairs": 34239,
+      "isolated_pairs": 24775,
+      "after_parallax_snr_20": 24583,
+      "after_ruwe": 15859,
+      "after_aen_vis_ipd_nss": 15342,
+      "after_dr4_source_flags": 15245,
+      "after_dr4_nss_internal": 14479,
+      "after_dr4_nss_partner_triple": 13916,
+      "after_main_sequence_cmd": 10859,
+      "final_clean_pairs": 10476
+    },
+    "n_shifted_sky_chance_pairs": 50,
+    "chance_rate_estimated_pct": 0.23864070255822833,
+    "n_dual_rv_3d": 337
+  },
+  "250pc": {
+    "cutflow": {
+      "input_stars": 1434629,
+      "base_astrometry_stars": 1434629,
+      "spatial_candidate_pairs": 1059030,
+      "parallax_consistent_pairs": 69771,
+      "in_sep_window_pairs": 50266,
+      "isolated_pairs": 37639,
+      "after_parallax_snr_20": 37238,
+      "after_ruwe": 23862,
+      "after_aen_vis_ipd_nss": 22885,
+      "after_dr4_source_flags": 22762,
+      "after_dr4_nss_internal": 21796,
+      "after_dr4_nss_partner_triple": 20927,
+      "after_main_sequence_cmd": 15888,
+      "final_clean_pairs": 14991
+    },
+    "n_shifted_sky_chance_pairs": 52,
+    "chance_rate_estimated_pct": 0.1734373957707958,
+    "n_dual_rv_3d": 344
+  }
+}

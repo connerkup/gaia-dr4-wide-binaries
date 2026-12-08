@@ -30,7 +30,8 @@ def main() -> int:
 
     config = json.loads((ROOT / "config" / "protocol_v1.json").read_text(encoding="utf-8"))
     dr4_dir = ROOT / "data" / "dr4"
-    sources_path = pull_dr4_solar_neighborhood(ROOT, dr4_dir, config, unblind_dr4=args.unblind_dr4)
+    cached_sources = dr4_dir / "dr4_sources_250pc.parquet"
+    sources_path = cached_sources if cached_sources.is_file() else pull_dr4_solar_neighborhood(ROOT, dr4_dir, config, unblind_dr4=args.unblind_dr4)
     stars = pd.read_parquet(sources_path)
     nss_vetoes = load_dr4_nss_vetoes(dr4_dir, include_supp=False)
 
@@ -48,12 +49,20 @@ def main() -> int:
         )
         pairs.to_parquet(dr4_dir / f"dr4_wide_binaries_{d_int}pc.parquet", index=False)
 
-        bg = build_shifted_sky_background(stars, cfg_d, shifts_deg=(1.5, -1.5))
+        shifts = (1.5, -1.5, 3.0, -3.0, 4.5, -4.5, 6.0, -6.0, 7.5, -7.5)
+        bg = build_shifted_sky_background(
+            stars,
+            cfg_d,
+            shifts_deg=shifts,
+            dr4_nss_vetoes=nss_vetoes,
+            apply_dr4_source_flags=True,
+        )
         bg.to_parquet(dr4_dir / f"dr4_shifted_sky_{d_int}pc.parquet", index=False)
         cutflows[f"{d_int}pc"] = {
             "cutflow": cf,
+            "n_shifted_sky_shifts": len(shifts),
             "n_shifted_sky_chance_pairs": int(len(bg)),
-            "chance_rate_estimated_pct": float(100.0 * (len(bg) / 2.0) / max(len(pairs), 1)),
+            "chance_rate_estimated_pct": float(100.0 * (len(bg) / len(shifts)) / max(len(pairs), 1)),
             "n_dual_rv_3d": int(pairs["dual_rv_3d"].sum()) if len(pairs) > 0 else 0,
         }
 
