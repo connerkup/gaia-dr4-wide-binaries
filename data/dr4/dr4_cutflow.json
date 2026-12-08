@@ -16,8 +16,9 @@
       "after_main_sequence_cmd": 10859,
       "final_clean_pairs": 10476
     },
-    "n_shifted_sky_chance_pairs": 50,
-    "chance_rate_estimated_pct": 0.23864070255822833,
+    "n_shifted_sky_shifts": 10,
+    "n_shifted_sky_chance_pairs": 29,
+    "chance_rate_estimated_pct": 0.027682321496754488,
     "n_dual_rv_3d": 337
   },
   "250pc": {
@@ -37,8 +38,9 @@
       "after_main_sequence_cmd": 15888,
       "final_clean_pairs": 14991
     },
-    "n_shifted_sky_chance_pairs": 52,
-    "chance_rate_estimated_pct": 0.1734373957707958,
+    "n_shifted_sky_shifts": 10,
+    "n_shifted_sky_chance_pairs": 44,
+    "chance_rate_estimated_pct": 0.029350943899673142,
     "n_dual_rv_3d": 344
   }
 }

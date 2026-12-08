@@ -15,7 +15,8 @@
     "after_main_sequence_cmd": 11967,
     "final_clean_pairs": 8601
   },
-  "n_shifted_sky_chance_pairs": 32,
-  "chance_rate_estimated_pct": 0.1860248808278107,
+  "n_shifted_sky_shifts": 10,
+  "n_shifted_sky_chance_pairs": 14,
+  "chance_rate_estimated_pct": 0.016277177072433438,
   "n_dual_rv_3d": 182
 }
