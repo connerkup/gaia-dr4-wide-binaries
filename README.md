@@ -2,10 +2,12 @@
 
 [![CI](https://github.com/connerkup/gaia-dr4-wide-binaries/actions/workflows/ci.yml/badge.svg)](https://github.com/connerkup/gaia-dr4-wide-binaries/actions/workflows/ci.yml)
 [![ORCID](https://img.shields.io/badge/ORCID-0009--0006--2869--8764-A6CE39)](https://orcid.org/0009-0006-2869-8764)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24962685.svg)](https://doi.org/10.5281/zenodo.24962685)
 
 Standalone, blinded, two-stage pipeline testing weak-field gravity in Solar-neighborhood wide binaries (`0.5-30 kAU`) across Newtonian gravity and six MOND/QUMOND/AQUAL models using Gaia DR3 (Stage 1 calibration) and Gaia DR4 (Stage 2 evaluation + 11 Non-Single-Star companion catalogs).
 
 - **Manuscript:** [`paper/main.pdf`](paper/main.pdf) ([TeX source](paper/main.tex))
+- **Zenodo Archive (All Versions):** [doi.org/10.5281/zenodo.24962685](https://doi.org/10.5281/zenodo.24962685)
 - **Pre-registered baseline (`protocol-v1.5-frozen`, untouched):** [`results/stage2_dr4_v1p5_frozen/`](results/stage2_dr4_v1p5_frozen/) (SHA-256 `b8662b55960dca6639c128e667136604cd0e4c551a7592abeb3b7933a3cd29d7`)
 - **Post-audit evaluation (`v2.0-post-audit`):** [`FREEZE_LOCK.json`](FREEZE_LOCK.json) (SHA-256 `512f6fc97c6a58af000a7040bb804c332063b889884c95e071dd335109fac2a2`)
 - **Stage 2 Reports:** [`results/stage2_dr4/dr4_analysis_report.md`](results/stage2_dr4/dr4_analysis_report.md) | [`results/stage2_dr4/post_unblind_diagnostics.json`](results/stage2_dr4/post_unblind_diagnostics.json)
@@ -78,6 +80,10 @@ Requires Python `>= 3.11` and [`uv`](https://docs.astral.sh/uv/). Network access
    tectonic -X compile paper/main.tex
    ```
 
+## Use of Generative AI Tools
+
+In accordance with arXiv and journal disclosure guidelines, large language model (LLM) coding and writing assistants were used during software engineering, code refactoring, diagnostic script authoring, and manuscript prose editing. All scientific methodology, blinded pre-registration criteria, ESA Gaia Archive queries, statistical analyses, bibliographic citations, and automated unit tests were verified by the author, who takes sole and full responsibility for the work.
+
 ## Citation
 
 Machine-readable citation metadata is provided in [`CITATION.cff`](CITATION.cff):
@@ -87,6 +93,7 @@ Machine-readable citation metadata is provided in [`CITATION.cff`](CITATION.cff)
   author  = {Kupferberg, Conner},
   title   = {Testing Weak-Field Gravity with Gaia DR4 Wide Binaries: Six-Model Orbit Inference and a DR3-to-DR4 Multiplicity Audit},
   year    = {2026},
+  doi     = {10.5281/zenodo.24962685},
   url     = {https://github.com/connerkup/gaia-dr4-wide-binaries}
 }
 ```

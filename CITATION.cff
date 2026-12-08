@@ -7,7 +7,8 @@ authors:
     email: connerkup@gmail.com
     orcid: "https://orcid.org/0009-0006-2869-8764"
 type: software
-version: "2.0.1"
+doi: "10.5281/zenodo.24962685"
+version: "2.0.2"
 date-released: "2026-12-07"
 license: MIT
 repository-code: "https://github.com/connerkup/gaia-dr4-wide-binaries"
@@ -20,4 +21,5 @@ preferred-citation:
       email: connerkup@gmail.com
       orcid: "https://orcid.org/0009-0006-2869-8764"
   year: 2026
+  doi: "10.5281/zenodo.24962685"
   url: "https://github.com/connerkup/gaia-dr4-wide-binaries"

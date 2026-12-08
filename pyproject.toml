@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "wb-gravity"
-version = "2.0.1"
+version = "2.0.2"
 description = "Blinded Gaia DR3/DR4 wide-binary gravity testing pipeline with forward modeling of Galactic EFE and hierarchical triples"
 readme = "README.md"
 license = { text = "MIT" }
