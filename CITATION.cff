@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use this software or dataset, please cite it as below."
+title: "Testing Weak-Field Gravity with Gaia DR4 Wide Binaries: Six-Model Orbit Inference and a DR3-to-DR4 Multiplicity Audit"
+authors:
+  - family-names: Kupferberg
+    given-names: Conner
+    email: connerkup@gmail.com
+type: software
+version: "2.0.0"
+date-released: "2026-12-07"
+license: MIT
+repository-code: "https://github.com/connerkup/gaia-dr4-wide-binaries"
+preferred-citation:
+  type: article
+  title: "Testing Weak-Field Gravity with Gaia DR4 Wide Binaries: Six-Model Orbit Inference and a DR3-to-DR4 Multiplicity Audit"
+  authors:
+    - family-names: Kupferberg
+      given-names: Conner
+      email: connerkup@gmail.com
+  year: 2026
+  url: "https://github.com/connerkup/gaia-dr4-wide-binaries"
